@@ -13032,54 +13032,81 @@ def _acquire_token_poll_lock(token: str, label: str):
 
 
 def _bot_polling_with_retry():
-    """Polling with auto-reconnect; handle 409 (another getUpdates instance)."""
+    # Polling with safe single-instance locking and resilient Telegram API retries.
     label = INSTANCE_NAME or "master"
     token_tail = (BOT_TOKEN or "")[-5:]
     logger.info("Polling identity: instance=%s token=...%s", label, token_tail)
 
     lock_fp = _acquire_token_poll_lock(BOT_TOKEN, label)
-    if lock_fp is None:
-        # sub-bot duplicate in same container — stop this process
-        if INSTANCE_NAME:
-            logger.error("Sub-bot %s exiting to avoid 409", INSTANCE_NAME)
-            os._exit(0)
+    while lock_fp is None:
+        logger.warning("[%s] token lock busy — waiting 20s; polling is paused", label)
         time.sleep(20)
+        lock_fp = _acquire_token_poll_lock(BOT_TOKEN, label)
+
+    if lock_fp is False:
+        logger.warning("[%s] token lock unavailable; continuing without local lock", label)
 
     fail_409 = 0
+    fail_other = 0
+    webhook_checked = False
+
     while True:
         try:
-            _ensure_clean_updates(bot, label)
+            if not webhook_checked:
+                _ensure_clean_updates(bot, label)
+                webhook_checked = True
+
             logger.info("🤖 Bot polling ចាប់ផ្ដើម... instance=%s", label)
             try:
                 if not globals().get("_CHANNEL_REPAIR_STARTED"):
                     globals()["_CHANNEL_REPAIR_STARTED"] = True
-                    threading.Thread(target=lambda: _repair_channel_order_messages(250), daemon=True).start()
+                    threading.Thread(
+                        target=lambda: _repair_channel_order_messages(250),
+                        daemon=True,
+                    ).start()
             except Exception as _e:
                 logger.debug("[channel repair start] %s", _e)
+
             bot.infinity_polling(timeout=20, long_polling_timeout=15, skip_pending=True)
             fail_409 = 0
+            fail_other = 0
+            logger.warning("[%s] infinity_polling returned; restarting in 2s", label)
+            time.sleep(2)
+
         except Exception as e:
             msg = str(e)
-            is_409 = ("409" in msg) or ("Conflict" in msg) or ("getUpdates" in msg and "terminated" in msg)
+            error_code = getattr(e, "error_code", None)
+            is_409 = (
+                error_code == 409
+                or "409" in msg
+                or "Conflict" in msg
+                or ("getUpdates" in msg and "terminated" in msg)
+            )
             if is_409:
                 fail_409 += 1
                 wait = min(45 + fail_409 * 20, 180)
                 logger.error(
-                    "❌ 409 Conflict instance=%s token=...%s — other getUpdates active. Retry %ss",
+                    "409 Conflict instance=%s token=...%s — another getUpdates "
+                    "runner may be active. Retry in %ss",
                     label, token_tail, wait,
                 )
-                try:
-                    bot.delete_webhook(drop_pending_updates=True)
-                except Exception:
-                    pass
-                # Sub-bot: after 3 conflicts, exit so only one runner remains
-                if INSTANCE_NAME and fail_409 >= 3:
-                    logger.error("Sub-bot %s exit after repeated 409", INSTANCE_NAME)
-                    os._exit(0)
                 time.sleep(wait)
             else:
-                logger.warning(f"⚠️ Polling error: {e} — Retry in 10s...")
-                time.sleep(10)
+                fail_other += 1
+                wait = min(5 * (2 ** min(fail_other - 1, 5)), 120)
+                result_json = getattr(e, "result_json", None)
+                if isinstance(result_json, dict):
+                    params = result_json.get("parameters") or {}
+                    retry_after = params.get("retry_after")
+                    if isinstance(retry_after, (int, float)):
+                        wait = min(max(int(retry_after), 1), 180)
+                logger.warning(
+                    "Polling/API error instance=%s code=%s attempt=%s: %s "
+                    "— retry in %ss",
+                    label, error_code or "unknown", fail_other, msg, wait,
+                    exc_info=True,
+                )
+                time.sleep(wait)
 
 # ═══════════════════════════════════════════════════════════
 #  DAILY AUTO-REPORT — ផ្ញើ Profit + Top report ដល់ Admin ស្វ័យប្រវត្តិ
