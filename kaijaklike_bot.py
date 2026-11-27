@@ -3164,13 +3164,37 @@ def _smm_sync_order(oid):
     'pending' ឬគ្មាន api_order_id (Manual order) — ត្រឡប់ status បច្ចុប្បន្នវិញ។"""
     o = smm_orders.get(oid)
     if not o: return None
-    if o.get("status") != "pending": return o.get("status")
+    cur = str(o.get("status") or "").lower()
+    # Also poll processing / success-alias so Fox orders can reach "completed"
+    if cur not in ("pending", "processing", "queued", "in_progress", "progress"):
+        return o.get("status")
     api_oid = o.get("api_order_id")
     if not api_oid: return o.get("status")
-    res = _smm_api_status(api_oid, pid=_prov_pid_of_order(o))
+
+    # ── Fox / TopUp supplier path ──
+    is_fox = bool(o.get("fox") or o.get("provider_id") == "fox" or str(o.get("slug") or "").startswith("fox_"))
+    res = None
+    if is_fox:
+        try:
+            import fox_integration as _fox
+            cfg = fox_cfg if isinstance(fox_cfg, dict) else _fox.load_fox_cfg(DATA_DIR, _load)
+            if _fox.fox_ready(cfg):
+                res = _fox.poll_fox_status(cfg, api_oid)
+                if isinstance(res, dict):
+                    # normalize nested payloads
+                    res = res.get("data") or res.get("order") or res
+        except Exception as e:
+            try:
+                logger.debug("[fox sync] %s", e)
+            except Exception:
+                pass
+            res = None
+    if res is None and not is_fox:
+        res = _smm_api_status(api_oid, pid=_prov_pid_of_order(o))
     if not res or not isinstance(res, dict): return o.get("status")
-    st = str(res.get("status", "")).strip().lower()
-    if st == "completed":
+    st = str(res.get("status") or res.get("state") or "").strip().lower()
+    # Map supplier success aliases → completed
+    if st in ("completed", "success", "done", "delivered", "complete", "successful"):
         smm_orders[oid]["status"]  = "completed"
         smm_orders[oid]["remains"] = res.get("remains", 0)
         _save(SMM_ORD_FILE, smm_orders)
@@ -3470,10 +3494,25 @@ def _smm_order_watcher():
                         _smm_try_submit_queued(oid)
                     except Exception as _qe:
                         logger.warning(f"[api_queue] {oid}: {_qe}")
-                if st == "pending" and o.get("api_order_id"):
+                if st in ("pending", "processing", "queued", "in_progress", "progress") and o.get("api_order_id"):
                     _smm_sync_order(oid)
                 elif st == "refilling" and o.get("refill_id"):
                     _smm_sync_refill(oid)
+                # Fox may return "success" without going through sync — normalize once
+                elif st in ("success", "done", "delivered") and o.get("api_order_id"):
+                    try:
+                        if not o.get("complete_notified"):
+                            smm_orders[oid]["status"] = "completed"
+                            smm_orders[oid]["complete_notified"] = True
+                            _save(SMM_ORD_FILE, smm_orders)
+                            bot.send_message(int(o["uid"]),
+                                f"✅ <b>Order បានជោគជ័យ!</b> 🎉\n"
+                                f"🆔 <code>{oid}</code>\n"
+                                f"📦 {o.get('label','?')}\n"
+                                f"🙏 អរគុណដែលប្រើ {_bot_brand()}!",
+                                parse_mode="HTML")
+                    except Exception as _e:
+                        logger.debug("[success normalize] %s", _e)
         except Exception as e:
             logger.error(f"[order_watcher] {e}")
 
@@ -3513,13 +3552,17 @@ def _smm_fetch_service(api_id, pid=None):
     return None
 
 _ORD_STATUS_LABELS = {
-    "pending":   "⏳ កំពុងដំណើរការ",
-    "queued":    "📥 រង់ចាំ API",
-    "completed": "✅ ជោគជ័យ",
-    "partial":   "⚠️ ប្រគល់មិនគ្រប់",
-    "canceled":  "❌ បានលុបចោល",
-    "cancelled": "❌ បានលុបចោល",
-    "refilling": "🔄 កំពុងសុំ Refill",
+    "pending":      "⏳ កំពុងដំណើរការ",
+    "processing":   "⏳ កំពុងដំណើរការ",
+    "queued":       "📥 រង់ចាំ API",
+    "queued_stock": "⏳ រង់ចាំស្តុក",
+    "success":      "✅ ជោគជ័យ",
+    "completed":    "✅ ជោគជ័យ",
+    "partial":      "⚠️ ប្រគល់មិនគ្រប់",
+    "canceled":     "❌ បានលុបចោល",
+    "cancelled":    "❌ បានលុបចោល",
+    "refilling":    "🔄 កំពុងសុំ Refill",
+    "failed":       "❌ បរាជ័យ",
 }
 def _ord_status_label(st):
     return _ORD_STATUS_LABELS.get(str(st or "").lower(), str(st or "?"))

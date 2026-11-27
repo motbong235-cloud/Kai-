@@ -278,6 +278,10 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
     if isinstance(res, dict):
         fox_oid = str(res.get("id") or res.get("order_id") or res.get("order") or "")
         status = str(res.get("status") or "pending").lower()
+    if status in ("success", "completed", "done", "delivered", "complete", "successful"):
+        status = "completed"
+    elif status not in ("pending", "processing", "queued"):
+        status = "pending"
     order_rec = {
         "uid": uid_str,
         "slug": slug,
@@ -288,7 +292,7 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
         "player_id": str(player_id).strip(),
         "server_id": str(server_id or "").strip(),
         "api_order_id": fox_oid,
-        "status": status if status in ("pending", "processing", "success", "completed") else "pending",
+        "status": status,
         "ts": int(_time.time()),
         "provider_id": "fox",
         "fox": True,
@@ -296,6 +300,8 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
         "fox_item_code": icode,
         "fox_raw": res if isinstance(res, dict) else {"raw": str(res)},
     }
+    if status == "completed":
+        order_rec["complete_notified"] = True
     smm_orders[oid] = order_rec
     _save(SMM_ORD_FILE, smm_orders)
     ok_msg = (
@@ -306,7 +312,7 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
         f"💰 ${price:.2f}\n"
         f"🆔 Order: <code>{oid}</code>\n"
         
-        f"📊 Status: <b>{order_rec['status']}</b>\n"
+        f"📊 Status: <b>{'ជោគជ័យ ✅' if order_rec['status']=='completed' else 'កំពុងដំណើរការ ⏳'}</b>\n"
         f"💳 Balance: <b>${bal(uid):.2f}</b>"
     )
     try:
