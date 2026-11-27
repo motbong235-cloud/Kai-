@@ -1880,15 +1880,30 @@ def lang_select_kb():
 #  WALLET HELPERS
 # ═══════════════════════════════════════════════════════════
 def bal(uid): return float(wallets.get(str(uid), 0))
+# Wallet ops are read-modify-write on a shared dict from many handler threads;
+# without a lock concurrent credits/debits lose updates and two simultaneous
+# orders can both pass the balance check (overspend).
+_wallet_lock = threading.RLock()
 def add_bal(uid, amt):
-    wallets[str(uid)] = round(bal(uid) + amt, 2)
-    _save(WALLETS_FILE, wallets)
+    with _wallet_lock:
+        wallets[str(uid)] = round(bal(uid) + amt, 2)
+        _save(WALLETS_FILE, wallets)
 def ded_bal(uid, amt):
-    wallets[str(uid)] = max(0, round(bal(uid) - amt, 2))
-    _save(WALLETS_FILE, wallets)
+    with _wallet_lock:
+        wallets[str(uid)] = max(0, round(bal(uid) - amt, 2))
+        _save(WALLETS_FILE, wallets)
+def try_ded_bal(uid, amt):
+    """Atomic check-and-debit. Returns True only if balance covered amt."""
+    with _wallet_lock:
+        if bal(uid) + 1e-9 < amt:
+            return False
+        wallets[str(uid)] = max(0, round(bal(uid) - amt, 2))
+        _save(WALLETS_FILE, wallets)
+        return True
 def set_bal(uid, amt):
-    wallets[str(uid)] = round(float(amt), 2)
-    _save(WALLETS_FILE, wallets)
+    with _wallet_lock:
+        wallets[str(uid)] = round(float(amt), 2)
+        _save(WALLETS_FILE, wallets)
 
 # ═══════════════════════════════════════════════════════════
 #  REFERRAL — ណែនាំមិត្ត · ទទួល 5% រាល់ដងដែលគេដាក់លុយ
@@ -5518,7 +5533,7 @@ def _send_deposit_qr_aba(uid, amount, promo_code_name=None, bonus=0.0, promo_bon
         try:
             uname = ""
             try:
-                uname = (users.get(uid_str) or {}).get("username") or ""
+                uname = (users_db.get(uid_str) or {}).get("username") or ""
             except Exception:
                 pass
             who = f"@{uname}" if uname else f"ID {uid_str}"
@@ -12283,7 +12298,7 @@ def handle_msg(message):
             bot.send_message(uid, err, parse_mode="HTML", reply_markup=cancel_kb())
             return
         waiting.pop(uid, None)
-        if bal(uid) < price:
+        if not try_ded_bal(uid, price):
             bot.send_message(uid,
                 f"❌ Balance មិនគ្រប់!\n💳 ${bal(uid):.2f} | Need: ${price:.2f}",
                 parse_mode="HTML", reply_markup=main_kb(uid))
@@ -12297,7 +12312,7 @@ def handle_msg(message):
                 f"💳 Balance បច្ចុប្បន្ន: ${bal(uid):.2f}")
             except Exception as _e: logger.debug(f"[silent] {_e}")
             return
-        ded_bal(uid, price)
+        # (balance already debited atomically by try_ded_bal above)
         res = None
         api_failed = False; api_err_msg = ""
         _sp = s.get("provider_id") or None
