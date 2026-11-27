@@ -1758,101 +1758,80 @@ def _http_reset():
 STRINGS = {
     "kh": {
         "welcome": (
-            "👋 សួស្តី!\n"
-            "━━━━━━━━━━━━━━\n"
-            "<b>Kaijaklike</b> · SMM Boost\n"
-            "Views · Likes · Followers · TikTok\n"
-            "━━━━━━━━━━━━━━\n"
-            "💰 Balance: <b>${:.2f}</b>\n"
-            "━━━━━━━━━━━━━━\n"
-            "🛒 បញ្ជាទិញ  ·  💸 បញ្ចូលលុយ\n"
-            "📋 ប្រវត្តិ  ·  🔍 តាមដាន order"
+            "សួស្តី 👋\n\n"
+            "ស្វាគមន៍មកកាន់ <b>Kaijaklike</b>\n"
+            "យើងជួយបង្កើន Views, Likes និង Followers ដល់ TikTok និង Social ផ្សេងៗរបស់អ្នក។\n\n"
+            "សមតុល្យឥឡូវនេះ៖ <b>${:.2f}</b>\n\n"
+            "ចុចប៊ូតុងខាងក្រោមដើម្បីបញ្ជាទិញ បញ្ចូលលុយ ឬមើលប្រវត្តិ។"
         ),
-        "select_lang":   "🌐 ជ្រើសភាសាដែលអ្នកចូលចិត្ត:",
-        "lang_set":      "✅ ផ្លាស់ប្តូរភាសារួចហើយ!",
-        "menu":          "🏠 ត្រឡប់ Menu",
-        "banned":        "🚫 គណនីរបស់អ្នកត្រូវបាន ban! សូមទំនាក់ Admin ប្រសិនបើមានបញ្ហា។",
-        "cancel_ok":     "🏠 ត្រឡប់ Menu ហើយ! 😊",
-        "no_service":    "❌ មិនទាន់មាន Service ទេ នឹងដាក់ឆាប់ៗ!",
-        "choose_platform": "ជ្រើស Platform ដែលចង់ boost:",
-        "choose_qty":    "ជ្រើស Package:",
-        "send_link":     "ផ្ញើ Link វីដេអូរបស់អ្នកមក:",
-        "low_balance":   "❌ លុយមិនគ្រប់! សូម Top Up ជាមុន 💸",
-        "order_done":    "✅ Order បានទទួលហើយ! នឹងដំណើរការឆាប់ៗ 🙏\nអរគុណដែលប្រើសេវា Kaijaklike! 💙",
-        "deposit_ok":    "✅ ដាក់លុយបានជោគជ័យ! 🎉\nអរគុណច្រើនដែលបន្ថែម Balance! 💙 Kaijaklike",
-        "qr_expired":    "⏰ QR ផុតហើយ! សូម Top Up ម្តងទៀតនៅ",
-        "qr_error":      "⚠️ មានបញ្ហា Generate QR! សូមទំនាក់ Admin 🙏",
-        "track_prompt":  "🔍 វាយ Order ID របស់អ្នក (ឧ: 206406):",
-        "order_notfound":"❌ រកមិនឃើញ Order នេះទេ! ត្រូវប្រាកដ ID ត្រឹមត្រូវ",
-        "no_orders":     "❌ មិនទាន់មាន Order ណាមួយទេ!",
+        "select_lang":   "ជ្រើសរើសភាសាដែលអ្នកចង់ប្រើ៖",
+        "lang_set":      "ប្តូរភាសារួចហើយ ✅",
+        "menu":          "🏠 ត្រឡប់ទៅ Menu",
+        "banned":        "គណនីនេះត្រូវបានបិទ។ បើអ្នកគិតថាមានការច្រឡំ សូមទាក់ទង Admin។",
+        "cancel_ok":     "បានត្រឡប់មក Menu វិញហើយ 😊",
+        "no_service":    "ឥឡូវនេះមិនទាន់មាន Service ទេ យើងនឹងបន្ថែមឆាប់ៗនេះ។",
+        "choose_platform": "អ្នកចង់ boost លើ Platform ណា?",
+        "choose_qty":    "សូមជ្រើសរើស Package៖",
+        "send_link":     "សូមផ្ញើ Link វីដេអូរបស់អ្នកមក៖",
+        "low_balance":   "សមតុល្យមិនគ្រប់គ្រាន់ទេ សូមបញ្ចូលលុយជាមុនសិន 💸",
+        "order_done":    "យើងបានទទួល Order របស់អ្នកហើយ ហើយកំពុងដំណើរការ។ អរគុណដែលជឿជាក់លើ Kaijaklike 💙",
+        "deposit_ok":    "បញ្ចូលលុយបានជោគជ័យ 🎉 អរគុណដែលជឿជាក់លើ Kaijaklike 💙",
+        "qr_expired":    "QR នេះផុតកំណត់ហើយ សូមបញ្ចូលលុយម្តងទៀត។",
+        "qr_error":      "សុំទោស មិនអាចបង្កើត QR បានទេ សូមព្យាយាមម្តងទៀត ឬទាក់ទង Admin។",
+        "track_prompt":  "សូមវាយ Order ID របស់អ្នក (ឧ. 206406)៖",
+        "order_notfound":"រកមិនឃើញ Order នេះទេ សូមពិនិត្យ ID ម្តងទៀត។",
+        "no_orders":     "អ្នកមិនទាន់មាន Order ណាមួយនៅឡើយទេ។",
         "how_to_use": (
-            "💡 <b>របៀបប្រើ Kaijaklike</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "1️⃣ <b>💸 បញ្ចូលលុយ</b> → Scan QR ABA\n"
-            "2️⃣ <b>🛒 បញ្ជាទិញ</b> → ជ្រើស Package → ផ្ញើ Link\n"
-            "3️⃣ <b>🔍 តាមដាន</b> / <b>📋 ប្រវត្តិ</b> → មើលស្ថានភាព\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "❓ មានសំណួរ ទំនាក់ Admin បានគ្រប់ពេល! 😊"
+            "<b>របៀបប្រើ Kaijaklike</b>\n\n"
+            "1. ចុច <b>💸 បញ្ចូលលុយ</b> រួចស្កេន QR ABA\n"
+            "2. ចុច <b>🛒 បញ្ជាទិញ</b> ជ្រើស Package ហើយផ្ញើ Link\n"
+            "3. ចុច <b>🔍 តាមដាន</b> ឬ <b>📋 ប្រវត្តិ</b> ដើម្បីមើលស្ថានភាព\n\n"
+            "មានសំណួរអ្វី ទាក់ទង Admin បានគ្រប់ពេល 😊"
         ),
         "support_msg": (
-            "💬 <b>ទំនាក់ Admin Kaijaklike</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "📞 Admin: @smos_sne1\n"
-            "⏱ ទំនាក់បានគ្រប់ពេល!\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "💡 មានបញ្ហា Order ឬ Payment\n"
-            "ផ្ញើ Order ID មកផ្ទាល់ Admin 🙏"
+            "<b>ទាក់ទង Admin Kaijaklike</b>\n\n"
+            "Admin: @smos_sne1 (ឆ្លើយតបបានគ្រប់ពេល)\n\n"
+            "បើមានបញ្ហាអំពី Order ឬការបង់ប្រាក់ សូមផ្ញើ Order ID មកជាមួយ ដើម្បីឲ្យយើងជួយបានលឿន 🙏"
         ),
-        "fallback": "😊 ប្រើប៊ូតុង Menu ខាងក្រោមបាន!",
+        "fallback": "សូមប្រើប៊ូតុង Menu ខាងក្រោម 😊",
     },
     "en": {
         "welcome": (
-            "👋 Hello!\n"
-            "━━━━━━━━━━━━━━\n"
-            "<b>Kaijaklike</b> · SMM Boost\n"
-            "Views · Likes · Followers · TikTok\n"
-            "━━━━━━━━━━━━━━\n"
-            "💰 Balance: <b>${:.2f}</b>\n"
-            "━━━━━━━━━━━━━━\n"
-            "🛒 Order  ·  💸 Top Up\n"
-            "📋 History  ·  🔍 Track"
+            "Hi there 👋\n\n"
+            "Welcome to <b>Kaijaklike</b>. We help grow your Views, Likes and Followers on TikTok and other platforms.\n\n"
+            "Your balance: <b>${:.2f}</b>\n\n"
+            "Use the buttons below to place an order, top up, or check your history."
         ),
-        "select_lang":   "🌐 Choose your language:",
-        "lang_set":      "✅ Language updated!",
+        "select_lang":   "Which language would you like to use?",
+        "lang_set":      "Language updated ✅",
         "menu":          "🏠 Back to Menu",
-        "banned":        "🚫 Your account has been banned. Contact Admin if you think this is a mistake.",
-        "cancel_ok":     "🏠 Back to Menu!",
-        "no_service":    "❌ No services yet — check back soon!",
-        "choose_platform": "Pick a platform to boost:",
-        "choose_qty":    "Choose a package:",
-        "send_link":     "Send your video link:",
-        "low_balance":   "❌ Not enough balance! Please Top Up first 💸",
-        "order_done":    "✅ Order received! We'll process it shortly 🙏\nThank you for using Kaijaklike! 💙",
-        "deposit_ok":    "✅ Deposit successful! 🎉\nThank you for topping up! 💙 Kaijaklike",
-        "qr_expired":    "⏰ QR expired! Please Top Up again",
-        "qr_error":      "⚠️ QR error! Please contact Admin 🙏",
-        "track_prompt":  "🔍 Send your Order ID (e.g. 206406):",
-        "order_notfound":"❌ Order not found! Make sure the ID is correct.",
-        "no_orders":     "❌ No orders yet!",
+        "banned":        "This account has been suspended. If you think that's a mistake, please contact Admin.",
+        "cancel_ok":     "Back at the menu 😊",
+        "no_service":    "There are no services available right now. We'll add some soon.",
+        "choose_platform": "Which platform do you want to boost?",
+        "choose_qty":    "Please choose a package:",
+        "send_link":     "Please send your video link:",
+        "low_balance":   "Your balance isn't enough for this. Please top up first 💸",
+        "order_done":    "We've received your order and it's being processed. Thanks for trusting Kaijaklike 💙",
+        "deposit_ok":    "Top-up successful 🎉 Thanks for choosing Kaijaklike 💙",
+        "qr_expired":    "This QR has expired. Please start a new top-up.",
+        "qr_error":      "Sorry, we couldn't create the QR. Please try again or contact Admin.",
+        "track_prompt":  "Please send your Order ID (e.g. 206406):",
+        "order_notfound":"We couldn't find that order. Please double-check the ID.",
+        "no_orders":     "You don't have any orders yet.",
         "how_to_use": (
-            "💡 <b>How to use Kaijaklike</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "1️⃣ Top Up → Tap <b>💸 Top Up</b> → Scan QR\n"
-            "2️⃣ Order → Tap <b>🛒 Order</b> → Pick package → Send link\n"
-            "3️⃣ Track → Tap <b>📋 History</b> → Check status\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "❓ Questions? Contact Admin anytime! 😊"
+            "<b>How to use Kaijaklike</b>\n\n"
+            "1. Tap <b>💸 Top Up</b> and scan the QR\n"
+            "2. Tap <b>🛒 Order</b>, pick a package and send your link\n"
+            "3. Tap <b>🔍 Track</b> or <b>📋 History</b> to see the status\n\n"
+            "Got a question? Admin is always happy to help 😊"
         ),
         "support_msg": (
-            "💬 <b>Contact Kaijaklike Admin</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "📞 Admin: @smos_sne1\n"
-            "⏱ Available anytime!\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "💡 For order or payment issues,\n"
-            "send your Order ID directly to Admin 🙏"
+            "<b>Contact Kaijaklike Admin</b>\n\n"
+            "Admin: @smos_sne1 (available anytime)\n\n"
+            "If you have a problem with an order or payment, please include your Order ID so we can help faster 🙏"
         ),
-        "fallback": "😊 Use the menu buttons below!",
+        "fallback": "Please use the menu buttons below 😊",
     },
 }
 
@@ -5397,7 +5376,7 @@ def _send_deposit_qr(uid, amount, promo_code=None, label="💸 ដាក់ល�
                                 parse_mode="HTML", reply_markup=cancel_kb())
         except Exception as e:
             logger.warning(f"[manual_dep] send photo failed: {e}")
-            bot.send_message(uid, caption + "\n\n⚠️ រូប QR មិនអាចផ្ញើបាន — ទំនាក់ Admin",
+            bot.send_message(uid, caption + "\n\n⚠️ រូប QR មិនអាចផ្ញើបាន — ទាក់ទង Admin",
                              parse_mode="HTML", reply_markup=cancel_kb())
         return
 
@@ -5527,7 +5506,7 @@ def _send_deposit_qr_aba(uid, amount, promo_code_name=None, bonus=0.0, promo_bon
             uid,
             "⚠️ <b>មិនអាចបង្កើត QR បានទេ</b>\n"
             f"<code>{_tg_escape(str(err), 200)}</code>\n"
-            "សូមទំនាក់ Admin ឬព្យាយាមម្តងទៀត។",
+            "សូមទាក់ទង Admin ឬព្យាយាមម្តងទៀត។",
             parse_mode="HTML",
         )
         try:
@@ -5695,7 +5674,7 @@ def _send_deposit_qr_aba(uid, amount, promo_code_name=None, bonus=0.0, promo_bon
     if not payment_id:
         bot.send_message(
             uid,
-            "⚠️ <b>ABA PayWay មិនបាន Return payment_id!</b>\nសូមទំនាក់ Admin",
+            "⚠️ <b>ABA PayWay មិនបាន Return payment_id!</b>\nសូមទាក់ទង Admin",
             parse_mode="HTML",
         )
         return
@@ -5811,7 +5790,7 @@ def _send_deposit_qr_rielpay(uid, amount, promo_code_name=None, bonus=0.0, promo
             uid,
             "⚠️ <b>មិនអាចបង្កើត QR (ABA PayWay) បានទេ</b>\n"
             f"<code>{_tg_escape(str(err), 200)}</code>\n"
-            "សូមទំនាក់ Admin ឬព្យាយាមម្តងទៀត។",
+            "សូមទាក់ទង Admin ឬព្យាយាមម្តងទៀត។",
             parse_mode="HTML",
         )
         try:
@@ -5964,7 +5943,7 @@ def _send_deposit_qr_khpay(uid, amount, promo_code_name=None, bonus=0.0, promo_b
         if _gen_msg:
             try: bot.delete_message(uid, _gen_msg.message_id)
             except Exception: pass
-        bot.send_message(uid, "⚠️ <b>មានបញ្ហា Generate QR (KHPAY)!</b>\nសូមព្យាយាមម្តងទៀត ឬ ទំនាក់ Admin", parse_mode="HTML")
+        bot.send_message(uid, "⚠️ <b>មានបញ្ហា Generate QR (KHPAY)!</b>\nសូមព្យាយាមម្តងទៀត ឬ ទាក់ទង Admin", parse_mode="HTML")
         try:
             pnotify(f"⚠️ <b>KHPAY បរាជ័យ</b>\n👤 <code>{uid_str}</code> — ${amount:.2f}\n🔎 <code>{_tg_escape(_last_khpay_error, 400)}</code>")
         except Exception: pass
@@ -6175,7 +6154,7 @@ def _process_deposit(uid, uid_str, amount, promo_code=None, method=None):
             logger.warning(f"[deposit] no method uid={uid} {_dbg}")
             bot.send_message(uid,
                 ("⚠️ <b>មិនមានវិធីទូទាត់នៅពេលនេះទេ។</b>\n"
-                 "សូមទំនាក់ Admin ឬព្យាយាមម្ដងទៀតនៅពេលក្រោយ។")
+                 "សូមទាក់ទង Admin ឬព្យាយាមម្ដងទៀតនៅពេលក្រោយ។")
                 if lang == "kh" else
                 ("⚠️ <b>No payment method is available right now.</b>\n"
                  "Please contact Admin or try again later."),
@@ -7764,7 +7743,7 @@ def cb_dep(call):
                 bot.send_message(uid,
                     f"⚠️ <b>មិនអាចបង្កើត QR បានទេ</b>\n"
                     f"<code>{type(e).__name__}: {e}</code>\n"
-                    f"សូមទំនាក់ Admin ឬព្យាយាមម្តងទៀត។",
+                    f"សូមទាក់ទង Admin ឬព្យាយាមម្តងទៀត។",
                     parse_mode="HTML")
             except Exception:
                 pass
@@ -8181,7 +8160,7 @@ def cb_admrej(call):
     except Exception as _e: logger.debug(f"[silent] {_e}")
     try:
         bot.send_message(int(dep["uid"]),
-            "❌ <b>ការ Deposit ត្រូវបាន Reject!</b>\nទំនាក់ Admin: @KhmerSmm099",
+            "❌ <b>ការ Deposit ត្រូវបាន Reject!</b>\nទាក់ទង Admin: @KhmerSmm099",
             parse_mode="HTML")
     except Exception as _e: logger.debug(f"[silent] {_e}")
 
