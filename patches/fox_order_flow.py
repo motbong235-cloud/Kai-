@@ -159,49 +159,50 @@ def main():
     if not s: return
     base_price = _smm_price_for_order(slug, qty)
 '''
-    new = '''    s     = smm_services.get(slug)
-    if not s: return
-    try:
-        s = _normalize_smm_service(s)
-    except Exception:
-        pass
-    # ── Fox TopUp: ask Player ID instead of link ──
-    if _is_fox_service(s, slug):
-        base_price = _smm_price_for_order(slug, qty)
-        price, disc_amt, pct = _apply_user_discount(uid, slug, base_price)
-        waiting[uid] = {
-            "step": "fox_player_id",
-            "slug": slug,
-            "qty": qty,
-            "price": price,
-            "base_price": base_price,
-            "discount_pct": pct,
-            "discount_amt": disc_amt,
-        }
-        prompt = (
-            f"🦊 <b>TopUpFox Order</b>\n"
-            f"━━━━━━━━━━━━━━━━━━\n"
-            f"📦 {s.get('label', slug)}\n"
-            f"💰 តម្លៃ: <b>${price:.4f}</b>\n"
-            f"━━━━━━━━━━━━━━━━━━\n"
-            f"🎮 ផ្ញើ <b>Player ID</b> (UID ក្នុងហ្គេម)\n"
-            f"ឧ: <code>1234567890</code>\n"
-            f"/cancel ដើម្បីបោះបង់"
-        )
-        try:
-            bot.edit_message_text(
-                prompt,
-                chat_id=uid, message_id=call.message.message_id,
-                parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup([[
-                    InlineKeyboardButton("❌ Cancel", callback_data="back:main", color="inactive")]]),
-            )
-        except Exception:
-            bot.send_message(uid, prompt, parse_mode="HTML", reply_markup=cancel_kb())
-        return
-    base_price = _smm_price_for_order(slug, qty)
-'''
-    if 'step": "fox_player_id"' not in src:
+    new = (
+        "    s     = smm_services.get(slug)\n"
+        "    if not s: return\n"
+        "    try:\n"
+        "        s = _normalize_smm_service(s)\n"
+        "    except Exception:\n"
+        "        pass\n"
+        "    # Fox TopUp: ask Player ID instead of link\n"
+        "    if _is_fox_service(s, slug):\n"
+        "        base_price = _smm_price_for_order(slug, qty)\n"
+        "        price, disc_amt, pct = _apply_user_discount(uid, slug, base_price)\n"
+        "        waiting[uid] = {\n"
+        "            \"step\": \"fox_player_id\",\n"
+        "            \"slug\": slug,\n"
+        "            \"qty\": qty,\n"
+        "            \"price\": price,\n"
+        "            \"base_price\": base_price,\n"
+        "            \"discount_pct\": pct,\n"
+        "            \"discount_amt\": disc_amt,\n"
+        "        }\n"
+        "        prompt = (\n"
+        '            f"🦊 <b>TopUpFox Order</b>\\n"\n'
+        '            f"━━━━━━━━━━━━━━━━━━\\n"\n'
+        '            f"📦 {s.get(\'label\', slug)}\\n"\n'
+        '            f"💰 តម្លៃ: <b>${price:.4f}</b>\\n"\n'
+        '            f"━━━━━━━━━━━━━━━━━━\\n"\n'
+        '            f"🎮 ផ្ញើ <b>Player ID</b> / Username\\n"\n'
+        '            f"ឧ: <code>1234567890</code> ឬ <code>@username</code>\\n"\n'
+        '            f"/cancel ដើម្បីបោះបង់"\n'
+        "        )\n"
+        "        try:\n"
+        "            bot.edit_message_text(\n"
+        "                prompt,\n"
+        "                chat_id=uid, message_id=call.message.message_id,\n"
+        "                parse_mode=\"HTML\",\n"
+        "                reply_markup=InlineKeyboardMarkup([[\n"
+        "                    InlineKeyboardButton(\"❌ Cancel\", callback_data=\"back:main\", color=\"inactive\")]]),\n"
+        "            )\n"
+        "        except Exception:\n"
+        "            bot.send_message(uid, prompt, parse_mode=\"HTML\", reply_markup=cancel_kb())\n"
+        "        return\n"
+        "    base_price = _smm_price_for_order(slug, qty)\n"
+    )
+    if 'step": "fox_player_id"'  not in src:
         if old not in src:
             # already has normalize from cost_rate without fox branch
             old2 = '''    s     = smm_services.get(slug)
