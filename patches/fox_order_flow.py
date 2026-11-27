@@ -8,6 +8,21 @@ MARKER = "# === FOX ORDER FLOW ==="
 
 INJECT_HANDLER = r'''
 # === FOX ORDER FLOW ===
+
+def _public_err(e):
+    import re
+    s = str(e or "")
+    s = re.sub(r"https?://\S+", "", s)
+    s = re.sub(r"(?i)topup\s*fox|topupfox|fox\s*order|/v1/\S*", "", s)
+    s = re.sub(r"(?i)bad request for url:?\s*", "", s)
+    s = re.sub(r"(?i)\b400 Client Error:?\s*", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip(" -–|:;")
+    if not s or len(s) < 3:
+        s = "មិនអាចបញ្ចប់ការកុម្ម៉ង់បាន — សូមព្យាយាមម្តងទៀត"
+    if len(s) > 160:
+        s = s[:160] + "…"
+    return s
+
 def _is_fox_service(s, slug=None) -> bool:
     try:
         if not s:
@@ -47,7 +62,7 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
     try:
         import fox_integration as _fox
     except Exception as e:
-        return False, f"❌ Fox module: <code>{e}</code>", None
+        return False, f"❌ ប្រព័ន្ធមិនរួចរាល់ — ទាក់ទង Admin", None
     cfg = None
     try:
         cfg = fox_cfg if isinstance(fox_cfg, dict) else _fox.load_fox_cfg(DATA_DIR, _load)
@@ -55,13 +70,13 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
         try:
             cfg = _fox.load_fox_cfg(DATA_DIR, _load)
         except Exception as e:
-            return False, f"❌ Fox config: <code>{e}</code>", None
+            return False, f"❌ ប្រព័ន្ធមិនរួចរាល់ — ទាក់ទង Admin", None
     if not _fox.fox_ready(cfg):
-        return False, "❌ TopUpFox មិនទាន់ Setup (Admin)", None
+        return False, "❌ សេវាមិនទាន់រួចរាល់ — ទាក់ទង Admin", None
     gcode = s.get("fox_game_code") or ""
     icode = s.get("fox_item_code") or ""
     if not gcode or not icode:
-        return False, "❌ Service ខ្វះ fox_game_code / fox_item_code — Remove Fox រួច Add game ម្ដងទៀត", None
+        return False, "❌ សេវានេះមិនទាន់កំណត់ពេញ — ទាក់ទង Admin", None
     ded_bal(uid, price)
     uid_str = str(uid)
     oid = _make_order_id()
@@ -78,8 +93,8 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
     except Exception as e:
         add_bal(uid, price)
         return False, (
-            f"❌ <b>Fox Order បរាជ័យ — សងលុយវិញ</b>\n"
-            f"<code>{e}</code>\n"
+            f"❌ <b>ការកុម្ម៉ង់បរាជ័យ — សងលុយវិញ</b>\n"
+            f"{_public_err(e)}\n"
             f"💳 Balance: <b>${bal(uid):.2f}</b>"
         ), None
     fox_oid = ""
@@ -111,21 +126,21 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
         f"✅ <b>Order ជោគជ័យ!</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"📦 {s.get('label', slug)}\n"
-        f"🎮 Player ID: <code>{player_id}</code>\n"
+        f"🎮 ID: <code>{player_id}</code>\n"
         f"💰 ${price:.4f}\n"
         f"🆔 Order: <code>{oid}</code>\n"
-        f"🦊 Fox: <code>{fox_oid or '—'}</code>\n"
+        
         f"📊 Status: <b>{order_rec['status']}</b>\n"
         f"💳 Balance: <b>${bal(uid):.2f}</b>"
     )
     try:
         onotify(
-            f"🦊 <b>Fox Order</b>\n"
+            f"📦 <b>Order ថ្មី</b>\n"
             f"👤 {_user_display(uid_str)}\n"
             f"📦 {s.get('label', slug)}\n"
             f"🎮 <code>{player_id}</code>\n"
             f"💰 ${price:.4f}\n"
-            f"🆔 <code>{oid}</code> | Fox <code>{fox_oid or '—'}</code>"
+            f"🆔 <code>{oid}</code> | Ref <code>{fox_oid or '—'}</code>"
         )
     except Exception:
         pass
@@ -180,12 +195,12 @@ def main():
         "            \"discount_amt\": disc_amt,\n"
         "        }\n"
         "        prompt = (\n"
-        '            f"🦊 <b>TopUpFox Order</b>\\n"\n'
+        '            f"🦊 <b>ការកុម្ម៉ង់</b>\\n"\n'
         '            f"━━━━━━━━━━━━━━━━━━\\n"\n'
         '            f"📦 {s.get(\'label\', slug)}\\n"\n'
         '            f"💰 តម្លៃ: <b>${price:.4f}</b>\\n"\n'
         '            f"━━━━━━━━━━━━━━━━━━\\n"\n'
-        '            f"🎮 ផ្ញើ <b>Player ID</b> / Username\\n"\n'
+        '            f"🎮 ផ្ញើ <b>ID / Username</b> / Username\\n"\n'
         '            f"ឧ: <code>1234567890</code> ឬ <code>@username</code>\\n"\n'
         '            f"/cancel ដើម្បីបោះបង់"\n'
         "        )\n"
@@ -237,7 +252,7 @@ def main():
             bot.send_message(uid, "❌ Cancelled", reply_markup=main_kb(uid))
             return
         if not player_id or len(player_id) < 3:
-            bot.send_message(uid, "⚠️ Player ID ខ្លីពេក — ផ្ញើម្តងទៀត:", reply_markup=cancel_kb())
+            bot.send_message(uid, "⚠️ ID ខ្លីពេក — ផ្ញើម្តងទៀត:", reply_markup=cancel_kb())
             return
         server_id = ""
         if "|" in player_id:
