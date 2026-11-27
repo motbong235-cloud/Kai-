@@ -23,6 +23,179 @@ def _public_err(e):
         s = s[:160] + "…"
     return s
 
+
+def _is_stock_error(e) -> bool:
+    s = str(e or "").lower()
+    keys = (
+        "out of stock", "out_of_stock", "outofstock", "sold out", "sold_out",
+        "no stock", "nostock", "inventory", "not available", "unavailable",
+        "stock empty", "empty stock", "in_stock\":false", '"instock":false',
+        "item unavailable", "product unavailable", "temporarily unavailable",
+    )
+    return any(k in s for k in keys)
+
+def _fox_queue_order(uid, slug, s, player_id, server_id, price, qty, err_msg=""):
+    """Keep balance deducted; fulfill later when supplier has stock."""
+    import time as _time
+    uid_str = str(uid)
+    oid = _make_order_id()
+    order_rec = {
+        "uid": uid_str,
+        "slug": slug,
+        "label": s.get("label", slug),
+        "qty": qty,
+        "price": float(price),
+        "link": str(player_id).strip(),
+        "player_id": str(player_id).strip(),
+        "server_id": str(server_id or "").strip(),
+        "api_order_id": "",
+        "status": "queued_stock",
+        "ts": int(_time.time()),
+        "provider_id": "fox",
+        "fox": True,
+        "fox_game_code": s.get("fox_game_code") or "",
+        "fox_item_code": s.get("fox_item_code") or "",
+        "queue_reason": str(err_msg)[:200],
+        "queue_tries": 0,
+    }
+    smm_orders[oid] = order_rec
+    _save(SMM_ORD_FILE, smm_orders)
+    try:
+        onotify(
+            f"⏳ <b>Order រង់ចាំស្តុក</b>\n"
+            f"👤 {_user_display(uid_str)}\n"
+            f"📦 {s.get('label', slug)}\n"
+            f"🎮 <code>{player_id}</code>\n"
+            f"💰 ${float(price):.4f}\n"
+            f"🆔 <code>{oid}</code>"
+        )
+    except Exception:
+        pass
+    msg = (
+        f"✅ <b>ទទួល Order ហើយ!</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"📦 {s.get('label', slug)}\n"
+        f"🎮 ID: <code>{player_id}</code>\n"
+        f"💰 ${float(price):.4f}\n"
+        f"🆔 Order: <code>{oid}</code>\n"
+        f"⏳ Status: <b>រង់ចាំស្តុក</b>\n"
+        f"ពេលមានស្តុកវិញ ប្រព័ន្ធនឹងដំណើរការឲ្យស្វ័យប្រវត្តិ។\n"
+        f"💳 Balance: <b>${bal(uid):.2f}</b>"
+    )
+    return True, msg, order_rec
+
+def _fox_retry_queued_once():
+    """Try placing queued_stock orders with supplier."""
+    import time as _time
+    try:
+        import fox_integration as _fox
+    except Exception:
+        return
+    try:
+        cfg = fox_cfg if isinstance(fox_cfg, dict) else _fox.load_fox_cfg(DATA_DIR, _load)
+    except Exception:
+        try:
+            cfg = _fox.load_fox_cfg(DATA_DIR, _load)
+        except Exception:
+            return
+    if not _fox.fox_ready(cfg):
+        return
+    now = int(_time.time())
+    for oid, o in list(smm_orders.items()):
+        if not isinstance(o, dict) or o.get("status") != "queued_stock":
+            continue
+        if int(o.get("queue_tries") or 0) >= 40:
+            continue
+        # backoff: skip if tried recently
+        last = int(o.get("queue_last_try") or 0)
+        if now - last < 90:
+            continue
+        o["queue_last_try"] = now
+        o["queue_tries"] = int(o.get("queue_tries") or 0) + 1
+        gcode = o.get("fox_game_code") or ""
+        icode = o.get("fox_item_code") or ""
+        if not gcode or not icode:
+            continue
+        try:
+            res = _fox.place_fox_order(
+                cfg,
+                game_code=str(gcode),
+                item_code=str(icode),
+                player_id=str(o.get("player_id") or o.get("link") or "").strip(),
+                server_id=str(o.get("server_id") or "").strip(),
+                reference=f"KAI_Q_{oid}_{o['queue_tries']}",
+            )
+        except Exception as e:
+            if _is_stock_error(e):
+                _save(SMM_ORD_FILE, smm_orders)
+                continue
+            # permanent failure → refund
+            try:
+                add_bal(int(o["uid"]), float(o.get("price") or 0))
+            except Exception:
+                pass
+            o["status"] = "failed"
+            o["error"] = _public_err(e)
+            _save(SMM_ORD_FILE, smm_orders)
+            try:
+                bot.send_message(
+                    int(o["uid"]),
+                    f"❌ <b>Order <code>{oid}</code> បរាជ័យ — សងលុយវិញ</b>\n{_public_err(e)}\n💳 Balance: <b>${bal(int(o['uid'])):.2f}</b>",
+                    parse_mode="HTML",
+                )
+            except Exception:
+                pass
+            continue
+        fox_oid = ""
+        status = "pending"
+        if isinstance(res, dict):
+            fox_oid = str(res.get("id") or res.get("order_id") or res.get("order") or "")
+            status = str(res.get("status") or "pending").lower()
+        o["api_order_id"] = fox_oid
+        o["status"] = status if status in ("pending", "processing", "success", "completed") else "pending"
+        o["fox_raw"] = res if isinstance(res, dict) else {"raw": str(res)}
+        o["fulfilled_at"] = now
+        _save(SMM_ORD_FILE, smm_orders)
+        try:
+            bot.send_message(
+                int(o["uid"]),
+                f"✅ <b>Order <code>{oid}</code> ដំណើរការហើយ!</b>\n"
+                f"📦 {o.get('label')}\n"
+                f"ស្តុកមានវិញ — កំពុងបំពេញឲ្យ។\n"
+                f"📊 Status: <b>{o['status']}</b>",
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+        try:
+            onotify(f"✅ Queued order <code>{oid}</code> placed · {o.get('label')}")
+        except Exception:
+            pass
+
+def _fox_queue_worker_loop():
+    import time as _time
+    while True:
+        try:
+            _fox_retry_queued_once()
+        except Exception as e:
+            try:
+                logger.warning("[fox_queue] %s", e)
+            except Exception:
+                pass
+        _time.sleep(120)
+
+def _fox_start_queue_worker():
+    import threading
+    if globals().get("_fox_queue_started"):
+        return
+    globals()["_fox_queue_started"] = True
+    threading.Thread(target=_fox_queue_worker_loop, name="fox-queue", daemon=True).start()
+    try:
+        logger.info("[fox_queue] worker started")
+    except Exception:
+        pass
+
+
 def _is_fox_service(s, slug=None) -> bool:
     try:
         if not s:
@@ -91,6 +264,9 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
             reference=ref,
         )
     except Exception as e:
+        if _is_stock_error(e):
+            # Keep payment; queue until supplier restocks
+            return _fox_queue_order(uid, slug, s, player_id, server_id, price, qty, err_msg=str(e))
         add_bal(uid, price)
         return False, (
             f"❌ <b>ការកុម្ម៉ង់បរាជ័យ — សងលុយវិញ</b>\n"
