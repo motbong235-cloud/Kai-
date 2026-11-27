@@ -2385,29 +2385,38 @@ def _smm_sell_rate(cost, slug=None):
     return round(float(cost) * (1 + _smm_profit_pct() / 100), 4)
 
 def _round_price_01(x):
-    """បង្គត់តម្លៃទៅខ្ទង់ទសភាគទី 1 (0.1$) ដោយប្រើ round-half-up ធម្មតា — ខ្ទង់
-    ទសភាគទី 2 ≥ 5 ត្រូវបង្គត់ឡើង, < 5 បង្គត់ចុះ។ ឧ. $1.23 → $1.2, $1.25 → $1.3,
-    $1.27 → $1.3 ។ ប្រើ Decimal ដើម្បីជៀសវាង floating-point rounding ខុសឆ្គង
-    (round() ធម្មតារបស់ Python ប្រើ banker's rounding ដែលអាចបង្គត់ខុសពីអ្វី
-    ដែលមនុស្សរំពឹងទុក)។
-    ⚠️ Guard (កែ 2026-08-17): បើតម្លៃដើមធំជាង 0 ប៉ុន្តែតូចជាង $0.05, ការបង្គត់
-    ធម្មតានឹងបង្គត់ចុះទៅ <b>$0.00</b> — ធ្វើឲ្យសេវាមួយចំនួន (qty តូច × rate
-    ទាប) បង្ហាញតម្លៃ $0.0000 ខណៈវាមិនមែនឥតគិតថ្លៃទេ។ ក្នុងករណីនេះ បង្គត់ឡើង
-    ទៅ $0.10 ជំនួសវិញ ដើម្បីកុំឲ្យលក់ក្នុងតម្លៃ $0 ។"""
+    """Legacy: round half-up to $0.10 (kept for older callers)."""
     r = float(_Decimal(str(x)).quantize(_Decimal("0.1"), rounding=_ROUND_HALF_UP))
     if r == 0.0 and float(x) > 0:
         return 0.1
     return r
 
+def _ceil_price_2(x):
+    """Always round UP to 2 decimal places (cents).
+    0.4510 → 0.46, 0.4600 → 0.46, 0.4601 → 0.47, 1.001 → 1.01
+    Never charge less than computed cost due to truncation."""
+    try:
+        from decimal import Decimal, ROUND_UP
+        d = Decimal(str(x))
+        if d <= 0:
+            return 0.0
+        return float(d.quantize(Decimal("0.01"), rounding=ROUND_UP))
+    except Exception:
+        import math
+        v = float(x)
+        if v <= 0:
+            return 0.0
+        return math.ceil(v * 100 - 1e-12) / 100.0
+
 def _smm_price_for_order(slug, qty):
     """Get actual price for an order (handles flat_price services)"""
     s = smm_services.get(slug, {})
     if s.get("flat_price"):
-        return float(s["flat_price"])  # flat: តម្លៃកំណត់ដោយ Admin ដោយផ្ទាល់ (ឧ. $0.99) —
-                                        # មិនបង្គត់ទេ ព្រោះជាតម្លៃចិត្តសាស្ត្រដែល Admin
-                                        # ចង់ឲ្យជាក់លាក់ តម្លៃប្រភេទនេះមិនមែនគណនាចេញទេ
+        # flat admin price: still show 2dp; ceil if more precision stored
+        return _ceil_price_2(float(s["flat_price"]))
     sr = _smm_sell_rate(s.get("cost_rate", 0), slug)
-    return _round_price_01(round(sr * qty / 1000, 4))
+    raw = float(sr) * float(qty) / 1000.0
+    return _ceil_price_2(raw)
 
 def _is_tiktok_khmer_service(slug, s=None):
     """True បើ Service នេះជា TikTok Khmer (category ឬ slug) — សម្រាប់ User Discount"""
@@ -2437,10 +2446,11 @@ def _apply_user_discount(uid, slug, base_price):
     """អនុវត្តបញ្ចុះតម្លៃ User (TikTok Khmer តែប៉ុណ្ណោះ)។
     ត្រឡប់ (final_price, discount_amount, pct)"""
     pct = _user_discount_pct(uid, slug)
+    base = _ceil_price_2(base_price) if "_ceil_price_2" in globals() else float(base_price)
     if pct <= 0:
-        return float(base_price), 0.0, 0.0
-    disc = round(float(base_price) * pct / 100.0, 2)
-    final = max(0.0, round(float(base_price) - disc, 2))
+        return float(base), 0.0, 0.0
+    disc = round(float(base) * pct / 100.0, 2)
+    final = max(0.0, _ceil_price_2(float(base) - disc))
     return final, disc, pct
 
 def _smm_price_for_user(uid, slug, qty):

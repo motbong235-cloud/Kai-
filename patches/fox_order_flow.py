@@ -303,7 +303,7 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
         f"━━━━━━━━━━━━━━━━━━\n"
         f"📦 {s.get('label', slug)}\n"
         f"🎮 ID: <code>{player_id}</code>\n"
-        f"💰 ${price:.4f}\n"
+        f"💰 ${price:.2f}\n"
         f"🆔 Order: <code>{oid}</code>\n"
         
         f"📊 Status: <b>{order_rec['status']}</b>\n"
@@ -315,7 +315,7 @@ def _fox_place_user_order(uid, slug, s, player_id, server_id="", price=None, qty
             f"👤 {_user_display(uid_str)}\n"
             f"📦 {s.get('label', slug)}\n"
             f"🎮 <code>{player_id}</code>\n"
-            f"💰 ${price:.4f}\n"
+            f"💰 ${price:.2f}\n"
             f"🆔 <code>{oid}</code> | Ref <code>{fox_oid or '—'}</code>"
         )
     except Exception:
@@ -360,7 +360,7 @@ def main():
         "    # Fox TopUp: ask Player ID instead of link\n"
         "    if _is_fox_service(s, slug):\n"
         "        base_price = _smm_price_for_order(slug, qty)\n"
-        "        price, disc_amt, pct = _apply_user_discount(uid, slug, base_price)\n"
+        "        price, disc_amt, pct = _apply_user_discount(uid, slug, base_price)\n        try:\n            price = _ceil_price_2(price)\n        except Exception:\n            pass\n"
         "        waiting[uid] = {\n"
         "            \"step\": \"fox_player_id\",\n"
         "            \"slug\": slug,\n"
@@ -374,7 +374,7 @@ def main():
         '            f"🦊 <b>ការកុម្ម៉ង់</b>\\n"\n'
         '            f"━━━━━━━━━━━━━━━━━━\\n"\n'
         '            f"📦 {s.get(\'label\', slug)}\\n"\n'
-        '            f"💰 តម្លៃ: <b>${price:.4f}</b>\\n"\n'
+        '            f"💰 តម្លៃ: <b>${price:.2f}</b>\\n"\n'
         '            f"━━━━━━━━━━━━━━━━━━\\n"\n'
         '            f"🎮 ផ្ញើ <b>ID / Username</b> / Username\\n"\n'
         '            f"ឧ: <code>1234567890</code> ឬ <code>@username</code>\\n"\n'
@@ -421,6 +421,10 @@ def main():
         slug = step.get("slug")
         qty = int(step.get("qty") or 1)
         price = float(step.get("price") or 0)
+        try:
+            price = _ceil_price_2(price)
+        except Exception:
+            price = round(price + 0.004999, 2)  # fallback ceil-ish
         s = smm_services.get(slug) or {}
         player_id = (text or "").strip()
         if player_id in ("/cancel", "✕ Cancel", "Cancel"):
