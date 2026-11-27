@@ -2405,15 +2405,39 @@ def _ceil_price_2(x):
             return 0.0
         return math.ceil(v * 100 - 1e-12) / 100.0
 
+def _is_fox_service_slug(slug, s=None):
+    """True when this catalog item is a Fox/top-up game product (not SMM panel)."""
+    if s is None:
+        s = smm_services.get(slug, {}) or {}
+    try:
+        if s.get("fox") or s.get("provider_id") == "fox":
+            return True
+        if s.get("fox_game_code") or s.get("fox_item_code"):
+            return True
+        if str(slug or "").startswith("fox_"):
+            return True
+        desc = str(s.get("description") or "").lower()
+        if "topupfox" in desc or "fox ·" in desc:
+            return True
+    except Exception:
+        pass
+    return False
+
 def _smm_price_for_order(slug, qty):
-    """Get actual price for an order (handles flat_price services)"""
-    s = smm_services.get(slug, {})
+    """Order price.
+    - Fox services: ceil UP to 2 decimals (0.451 → 0.46)
+    - SMM services: round half-up to 0.10 (0.06 → 0.10)
+    """
+    s = smm_services.get(slug, {}) or {}
+    is_fox = _is_fox_service_slug(slug, s)
     if s.get("flat_price"):
-        # flat admin price: still show 2dp; ceil if more precision stored
-        return _ceil_price_2(float(s["flat_price"]))
+        v = float(s["flat_price"])
+        return _ceil_price_2(v) if is_fox else float(v)  # SMM flat = admin exact
     sr = _smm_sell_rate(s.get("cost_rate", 0), slug)
     raw = float(sr) * float(qty) / 1000.0
-    return _ceil_price_2(raw)
+    if is_fox:
+        return _ceil_price_2(raw)
+    return _round_price_01(raw)
 
 def _is_tiktok_khmer_service(slug, s=None):
     """True បើ Service នេះជា TikTok Khmer (category ឬ slug) — សម្រាប់ User Discount"""
@@ -2441,13 +2465,24 @@ def _user_discount_pct(uid, slug):
 
 def _apply_user_discount(uid, slug, base_price):
     """អនុវត្តបញ្ចុះតម្លៃ User (TikTok Khmer តែប៉ុណ្ណោះ)។
-    ត្រឡប់ (final_price, discount_amount, pct)"""
+    ត្រឡប់ (final_price, discount_amount, pct)
+    Fox → keep 2dp ceil; SMM → 0.10 step."""
     pct = _user_discount_pct(uid, slug)
-    base = _ceil_price_2(base_price) if "_ceil_price_2" in globals() else float(base_price)
+    is_fox = _is_fox_service_slug(slug)
+    if is_fox:
+        base = _ceil_price_2(base_price)
+    else:
+        base = _round_price_01(base_price) if float(base_price or 0) else 0.0
+        # if already from _smm_price_for_order, keep as-is
+        base = float(base_price)
     if pct <= 0:
         return float(base), 0.0, 0.0
     disc = round(float(base) * pct / 100.0, 2)
-    final = max(0.0, _ceil_price_2(float(base) - disc))
+    final = max(0.0, float(base) - disc)
+    if is_fox:
+        final = _ceil_price_2(final)
+    else:
+        final = _round_price_01(final) if final > 0 else 0.0
     return final, disc, pct
 
 def _smm_price_for_user(uid, slug, qty):
