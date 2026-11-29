@@ -1523,11 +1523,16 @@ def _seed_clone_payment_files(wdir, cfg):
             "key": cfg.get("khpay_key", "") if pay == "khpay" else "",
             "merchant_id": cfg.get("khpay_merchant", "") if pay == "khpay" else "",
         })
+        # RielPay (rielpays.com) — Bearer sk_… key only
+        _save(os.path.join(wdir, "smm_rielpay.json"), {
+            "key": cfg.get("rielpay_key", "") if pay == "rielpay" else "",
+        })
         # Toggle — បើកតែ method ដែលកំណត់ (បិទផ្សេង)
         _save(os.path.join(wdir, "smm_paytoggle.json"), {
             "camrapid_enabled": pay == "auto",
             "aba_enabled": pay == "aba",
             "khpay_enabled": pay == "khpay",
+            "rielpay_enabled": pay == "rielpay",
         })
         # Manual QR (payment method 2).
         # FIX: a Telegram file_id only works for the bot that received the photo. The QR was uploaded to the
@@ -1623,6 +1628,7 @@ def _spawn_clone(name, cfg):
     env["ABA_MERCHANT_ID"]  = cfg.get("aba_merchant", "")
     env["KHPAY_API_KEY"]    = cfg.get("khpay_key", "")
     env["KHPAY_MERCHANT_ID"]= cfg.get("khpay_merchant", "")
+    env["RIELPAY_API_KEY"]  = cfg.get("rielpay_key", "")
     env["PAY_METHOD"]       = cfg.get("pay_method", "auto")
     env["CONTROL_PORT"]     = str(cfg["port"])
     env["CONTROL_KEY"]      = f"ctrl_{name}"
@@ -9021,6 +9027,7 @@ def cb_newbot_confirm_yes(call):
         "aba_merchant": step.get("aba_merchant", ""),
         "khpay_key": step.get("khpay_key", ""),
         "khpay_merchant": step.get("khpay_merchant", ""),
+        "rielpay_key": step.get("rielpay_key", ""),
     }
     clone_registry[name] = cfg
     _save(CLONES_REGISTRY, clone_registry)
@@ -9061,6 +9068,8 @@ def _clone_pay_txt(pay_method):
         return "🏦 ABA PayWay Auto (Step 3)"
     if pay_method == "khpay":
         return "💠 KHPAY Auto (khpay.site)"
+    if pay_method == "rielpay":
+        return "💳 RielPay Auto (rielpays.com)"
     return "💳 ABA / KHPAY / Manual"
 
 _STEP_EMOJI = ["0️⃣","1️⃣","2️⃣","3️⃣","4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣"]
@@ -9097,6 +9106,12 @@ def cb_newbot_paymethod(call):
         bot.send_message(uid,
             f"{_step_label(5, 7)} — វាយ <b>KHPAY API Key</b> សម្រាប់ bot នេះ "
             "(ពី https://khpay.site/dashboard/settings):",
+            parse_mode="HTML", reply_markup=cancel_kb())
+    elif method == "rielpay":
+        waiting[uid] = {**step, "step": "newbot_rielpay_key", "pay_method": "rielpay", "camrapid_key": ""}
+        bot.send_message(uid,
+            f"{_step_label(5, 6)} — វាយ <b>RielPay API Key</b> សម្រាប់ bot នេះ "
+            "(ចាប់ផ្តើមដោយ <code>sk_</code> · ពី rielpays.com → Dashboard → API Keys):",
             parse_mode="HTML", reply_markup=cancel_kb())
     else:
         waiting[uid] = {**step, "step": "newbot_manual_qr_photo", "pay_method": "manual", "camrapid_key": ""}
@@ -9148,12 +9163,14 @@ def cb_cln_pay(call):
     kb = InlineKeyboardMarkup(row_width=1)
     kb.add(InlineKeyboardButton("💳 ABA PayWay ស្វ័យប្រវត្តិ", callback_data=f"cln_paysel|aba|{name}", color="active"))
     kb.add(InlineKeyboardButton("💠 KHPAY ស្វ័យប្រវត្តិ", callback_data=f"cln_paysel|khpay|{name}", color="progress"))
+    kb.add(InlineKeyboardButton("💳 RielPay ស្វ័យប្រវត្តិ", callback_data=f"cln_paysel|rielpay|{name}", color="progress"))
     kb.add(InlineKeyboardButton("🖼 QR ដាក់ដោយដៃ (Manual)", callback_data=f"cln_paysel|manual|{name}", color="progress"))
     kb.add(InlineKeyboardButton("⬅️ ត្រឡប់", callback_data=f"cln_view|{name}", color="inactive"))
     bot.send_message(uid,
         f"🔁 <b>ប្តូរ Step ទូទាត់ — {name}</b>\n\n"
         "💳 <b>ABA PayWay</b> — Profile Key + Merchant ID\n"
         "💠 <b>KHPAY</b> — API Key + Merchant ID\n"
+        "💳 <b>RielPay</b> — API Key (rielpays.com)\n"
         "🖼 <b>Manual</b> — Upload រូប QR ដាក់ដោយដៃ\n"
         "<i>CamRapidPay ត្រូវបានលុបចេញ</i>",
         parse_mode="HTML", reply_markup=kb)
@@ -9180,6 +9197,11 @@ def cb_cln_paysel(call):
         waiting[uid] = {"step": "cln_pay_khpay_key", "clone": name}
         bot.send_message(uid, f"វាយ <b>KHPAY API Key</b> ថ្មីសម្រាប់ '{name}'\n"
                           f"(ពី https://khpay.site/dashboard/settings):",
+                          parse_mode="HTML", reply_markup=cancel_kb())
+    elif method == "rielpay":
+        waiting[uid] = {"step": "cln_pay_rielpay_key", "clone": name}
+        bot.send_message(uid, f"វាយ <b>RielPay API Key</b> ថ្មីសម្រាប់ '{name}'\n"
+                          f"(ចាប់ផ្តើមដោយ <code>sk_</code> · ពី rielpays.com):",
                           parse_mode="HTML", reply_markup=cancel_kb())
     elif method == "manual":
         waiting[uid] = {"step": "cln_pay_qr_photo", "clone": name}
@@ -9360,13 +9382,14 @@ def cb_cln_cooldown(call):
         parse_mode="HTML", reply_markup=cancel_kb())
 
 def _apply_clone_pay_update(uid, name, pay_method, camrapid_key="", manual_photo_id="", manual_info="",
-                             aba_key="", aba_merchant="", khpay_key="", khpay_merchant=""):
+                             aba_key="", aba_merchant="", khpay_key="", khpay_merchant="", rielpay_key=""):
     """កែប្រែ payment method របស់ clone ដែលមានស្រាប់ ហើយ restart វា"""
     cfg = clone_registry.get(name)
     if not cfg:
         bot.send_message(uid, "❌ រកមិនឃើញ bot នេះទេ (ប្រហែលត្រូវបានលុប)។", reply_markup=admin_kb())
         return
     cfg["pay_method"] = pay_method
+    cfg["rielpay_key"] = rielpay_key if pay_method == "rielpay" else ""
     if pay_method == "auto":
         cfg["camrapid_key"] = camrapid_key
         cfg["manual_qr_photo_id"] = ""
@@ -9389,6 +9412,14 @@ def _apply_clone_pay_update(uid, name, pay_method, camrapid_key="", manual_photo
         cfg["camrapid_key"] = ""
         cfg["aba_key"] = ""
         cfg["aba_merchant"] = ""
+        cfg["manual_qr_photo_id"] = ""
+        cfg["manual_qr_info"] = ""
+    elif pay_method == "rielpay":
+        cfg["camrapid_key"] = ""
+        cfg["aba_key"] = ""
+        cfg["aba_merchant"] = ""
+        cfg["khpay_key"] = ""
+        cfg["khpay_merchant"] = ""
         cfg["manual_qr_photo_id"] = ""
         cfg["manual_qr_info"] = ""
     else:
@@ -10527,11 +10558,13 @@ def handle_msg(message):
             # CamRapidPay removed
             kb.add(InlineKeyboardButton("🏦 ABA PayWay ស្វ័យប្រវត្តិ", callback_data="newbot_pay|aba", color="active"))
             kb.add(InlineKeyboardButton("💠 KHPAY ស្វ័យប្រវត្តិ (khpay.site)", callback_data="newbot_pay|khpay", color="progress"))
+            kb.add(InlineKeyboardButton("💳 RielPay ស្វ័យប្រវត្តិ (rielpays.com)", callback_data="newbot_pay|rielpay", color="progress"))
             kb.add(InlineKeyboardButton("🖼 QR ដាក់ដោយដៃ Manual", callback_data="newbot_pay|manual", color="progress"))
             bot.send_message(uid,
                 f"{_step_label(4)} — ជ្រើសរើស <b>របៀបទទួលទឹក</b> សម្រាប់ bot នេះ:\n\n"
                 "🏦 <b>ABA PayWay Auto</b> — Profile Key + Merchant ID (KHMER SYSTEM)\n"
                 "💠 <b>KHPAY Auto</b> — API Key + Merchant ID (khpay.site)\n"
+                "💳 <b>RielPay Auto</b> — API Key (rielpays.com)\n"
                 "🖼 <b>Manual QR</b> — Upload រូប QR ដាក់ដោយដៃ\n"
                 "<i>CamRapidPay ត្រូវបានលុបចេញ</i>",
                 parse_mode="HTML", reply_markup=kb)
@@ -10602,6 +10635,23 @@ def handle_msg(message):
                 parse_mode="HTML", reply_markup=cancel_kb())
             return
 
+        if isinstance(step, dict) and step.get("step") == "newbot_rielpay_key":
+            key = text.strip()
+            if len(key) < 12 or " " in key:
+                bot.send_message(uid, "⚠️ RielPay Key មិនត្រឹមត្រូវ (ត្រូវចាប់ផ្តើម <code>sk_</code>) សូមផ្ញើម្តងទៀត:",
+                                  parse_mode="HTML", reply_markup=cancel_kb()); return
+            name = step["name"]
+            port = _next_clone_port()
+            waiting[uid] = {**step, "step": "newbot_display", "rielpay_key": key, "port": port}
+            try: bot.delete_message(uid, message.message_id)   # កុំទុក key ក្នុង chat
+            except Exception: pass
+            bot.send_message(uid,
+                f"{_step_label(6, 6)} — វាយ <b>ឈ្មោះ bot</b> ដែលបង្ហាញដល់អ្នកប្រើ (ឧ. <code>Jak Like Shop</code>)\n"
+                "ឬផ្ញើ <code>-</code> ដើម្បីប្រើឈ្មោះ internal (<code>"
+                + name + "</code>) ជំនួស:",
+                parse_mode="HTML", reply_markup=cancel_kb())
+            return
+
         if isinstance(step, dict) and step.get("step") == "newbot_manual_qr_info":
             raw = text.strip()
             info = "" if raw == "-" else raw
@@ -10663,6 +10713,18 @@ def handle_msg(message):
             _apply_clone_pay_update(uid, name, "khpay",
                                      khpay_key=step.get("khpay_key", ""),
                                      khpay_merchant=merchant)
+            return
+
+        if isinstance(step, dict) and step.get("step") == "cln_pay_rielpay_key":
+            key = text.strip()
+            if len(key) < 12 or " " in key:
+                bot.send_message(uid, "⚠️ RielPay Key មិនត្រឹមត្រូវ (ត្រូវចាប់ផ្តើម <code>sk_</code>) សូមផ្ញើម្តងទៀត:",
+                                  parse_mode="HTML", reply_markup=cancel_kb()); return
+            name = step["clone"]
+            waiting.pop(uid, None)
+            try: bot.delete_message(uid, message.message_id)
+            except Exception: pass
+            _apply_clone_pay_update(uid, name, "rielpay", rielpay_key=key)
             return
 
         if isinstance(step, dict) and step.get("step") == "cln_pay_qr_info":
@@ -10774,6 +10836,12 @@ def handle_msg(message):
             elif pay_method == "aba":
                 masked_key = step["aba_key"][:6] + "..." + step["aba_key"][-4:]
                 pay_line = f"🏦 ABA PayWay — Key (<code>{masked_key}</code>) / Merchant (<code>{step['aba_merchant']}</code>)"
+            elif pay_method == "khpay":
+                _k = step.get("khpay_key", "")
+                pay_line = f"💠 KHPAY — Key (<code>{_k[:6]}...{_k[-4:]}</code>)"
+            elif pay_method == "rielpay":
+                _k = step.get("rielpay_key", "")
+                pay_line = f"💳 RielPay — Key (<code>{_k[:6]}...{_k[-4:]}</code>)"
             else:
                 masked_key = step["camrapid_key"][:6] + "..." + step["camrapid_key"][-4:]
                 pay_line = f"🔄 CamRapidPay Key — Step 1 (<code>{masked_key}</code>)"
