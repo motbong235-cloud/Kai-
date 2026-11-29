@@ -4,11 +4,18 @@
                 v = float((text or "").replace("%", "").strip())
                 if v < 0 or v > 500:
                     raise ValueError("range")
-                cfg = _fox_load_cfg()
-                cfg["markup_pct"] = v
-                _fox_save_cfg(cfg)
+                updated = _fox_apply_markup_and_reprice(uid, v)
                 waiting.pop(uid, None)
-                bot.send_message(uid, f"✅ Fox Markup = <b>{v:g}%</b>", parse_mode="HTML", reply_markup=admin_fox_kb())
+                tip = ""
+                if updated == 0:
+                    tip = "\n⚠️ គ្មាន service មាន fox_cost — ចុច ➕ បន្ថែម Game Fox ម្ដងទៀត"
+                bot.send_message(
+                    uid,
+                    f"✅ Fox Markup = <b>{v:g}%</b>\n"
+                    f"🔄 បានអាប់ដេតតម្លៃ <b>{updated}</b> service" + tip,
+                    parse_mode="HTML",
+                    reply_markup=admin_fox_kb(),
+                )
             except Exception:
                 bot.send_message(uid, "⚠️ ផ្ញើលេខ % ត្រឹមត្រូវ (ឧ: 15)", reply_markup=cancel_kb())
             return

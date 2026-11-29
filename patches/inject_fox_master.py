@@ -41,6 +41,65 @@ except NameError:
     fox_cfg = {}
 fox_cfg = _fox_load_cfg() or fox_cfg or {}
 
+
+def _fox_apply_markup_and_reprice(uid, v):
+    """Save markup % and reprice all Fox services from fox_cost (or live API cost)."""
+    cfg = _fox_load_cfg()
+    cfg["markup_pct"] = float(v)
+    _fox_save_cfg(cfg)
+    # cache game details for cost lookup
+    _game_cache = {}
+    def _live_cost(s):
+        gcode = str(s.get("fox_game_code") or "")
+        icode = str(s.get("fox_item_code") or "")
+        if not gcode or not icode or not _fox_mod or not _fox_mod.fox_ready(cfg):
+            return None
+        try:
+            if gcode not in _game_cache:
+                _game_cache[gcode] = _fox_mod.fox_game_detail(cfg, gcode) or {}
+            detail = _game_cache[gcode]
+            items = detail.get("items") or detail.get("packages") or detail.get("products") or []
+            for it in items:
+                code = str(it.get("code") or it.get("id") or it.get("item_code") or "")
+                if code == icode:
+                    return float(it.get("price") or it.get("cost") or it.get("amount") or 0) or None
+        except Exception:
+            return None
+        return None
+    updated = 0
+    skipped = 0
+    for slug, s in list(smm_services.items()):
+        if not isinstance(s, dict):
+            continue
+        if not (s.get("fox") or s.get("provider_id") == "fox" or s.get("fox_game_code") or str(slug).startswith("fox_")):
+            continue
+        try:
+            cost = s.get("fox_cost")
+            cost = float(cost) if cost is not None else None
+        except Exception:
+            cost = None
+        if cost is None or cost <= 0:
+            cost = _live_cost(s)
+        if cost is None or cost <= 0:
+            skipped += 1
+            continue
+        try:
+            new_price = float(_fox_mod.sell_price(cost, float(v))) if _fox_mod else round(cost * (1 + float(v) / 100.0), 4)
+        except Exception:
+            new_price = round(float(cost) * (1 + float(v) / 100.0), 4)
+        try:
+            new_price = _ceil_price_2(new_price)
+        except Exception:
+            pass
+        s["fox_cost"] = float(cost)
+        s["flat_price"] = new_price
+        s["price"] = new_price
+        smm_services[slug] = s
+        updated += 1
+    if updated:
+        _save(SMM_SVC_FILE, smm_services)
+    return updated
+
 def admin_fox_kb():
     """Admin submenu — Game Topup (Fox reseller)."""
     kb = ReplyKeyboardMarkup(resize_keyboard=True)
@@ -167,6 +226,8 @@ def _fox_add_items_from_game(uid, game_code):
             "label": f"{gname} · {iname}",
             "category": f"Game · {gname}",
             "flat_price": sell,
+            "price": sell,
+            "fox_cost": float(cost),  # supplier cost — used when markup changes
             "cost_rate": 0,
             "fox": True,
             "provider_id": "fox",
@@ -326,11 +387,9 @@ def _fox_admin_wait(message):
             v = float(text.replace("%", "").strip())
             if v < 0 or v > 500:
                 raise ValueError("range")
-            cfg = _fox_load_cfg()
-            cfg["markup_pct"] = v
-            _fox_save_cfg(cfg)
+            updated = _fox_apply_markup_and_reprice(uid, v)
             waiting.pop(uid, None)
-            bot.send_message(uid, f"✅ Fox Markup = <b>{v:g}%</b>", parse_mode="HTML", reply_markup=admin_fox_kb())
+            bot.send_message(uid, f"✅ Fox Markup = <b>{v:g}%</b>\n🔄 បានអាប់ដេត <b>{updated}</b> service", parse_mode="HTML", reply_markup=admin_fox_kb())
         except Exception:
             bot.send_message(uid, "⚠️ ផ្ញើលេខ % ត្រឹមត្រូវ (ឧ: 15)", reply_markup=cancel_kb())
         return
