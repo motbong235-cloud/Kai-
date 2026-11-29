@@ -213,7 +213,26 @@ def main():
     # 3) Message handlers — append near other admin text handlers
     handler = r'''
 # === FOX ADMIN HANDLERS ===
-@bot.message_handler(func=lambda m: m.text in (
+def _fox_btn(text, *needles):
+    """Match ReplyKeyboard text even after premium-emoji strip (Telegram may drop leading emoji)."""
+    t = (text or "").strip()
+    # remove common variation selectors / spaces
+    for n in needles:
+        if t == n or t.endswith(n) or n in t:
+            return True
+        # also match without emoji prefix on needle
+        bare = n
+        for ch in ("🎮", "➕", "💰", "💹", "📋", "🗑️", "⚙️", "📦", "🏠"):
+            bare = bare.replace(ch, "").strip()
+        if bare and (t == bare or t.endswith(bare) or bare in t):
+            return True
+    return False
+
+@bot.message_handler(func=lambda m: m.chat.id == ADMIN_ID and _fox_btn(
+    m.text,
+    "Game Topup", "បញ្ជី Game Fox", "បន្ថែម Game Fox",
+    "Fox Balance", "Fox Markup", "Service Fox",
+    "លុប Service Fox", "Fox Setup",
     "🎮 Game Topup", "🎮 បញ្ជី Game Fox", "➕ បន្ថែម Game Fox",
     "💰 Fox Balance", "💹 Fox Markup %", "📋 Service Fox របស់ខ្ញុំ",
     "🗑️ លុប Service Fox", "⚙️ Fox Setup",
@@ -223,11 +242,11 @@ def _fox_admin_text(message):
     if uid != ADMIN_ID:
         return
     t = (message.text or "").strip()
-    if t == "🎮 Game Topup":
+    if _fox_btn(t, "Game Topup"):
         _fox_admin_panel(uid); return
-    if t == "🎮 បញ្ជី Game Fox" or t == "➕ បន្ថែម Game Fox":
+    if _fox_btn(t, "បញ្ជី Game Fox", "បន្ថែម Game Fox"):
         _fox_show_games(uid, 0); return
-    if t == "💰 Fox Balance":
+    if _fox_btn(t, "Fox Balance"):
         cfg = _fox_load_cfg()
         if not (_fox_mod and _fox_mod.fox_ready(cfg)):
             bot.send_message(uid, "⚠️ Fox មិន Ready", reply_markup=admin_fox_kb()); return
@@ -237,17 +256,17 @@ def _fox_admin_text(message):
         except Exception as e:
             bot.send_message(uid, f"❌ {e}", reply_markup=admin_fox_kb())
         return
-    if t == "💹 Fox Markup %":
+    if _fox_btn(t, "Fox Markup"):
         waiting[uid] = {"step": "fox_markup"}
         bot.send_message(uid, "💹 ផ្ញើ Markup % (ឧ: <code>15</code>)", parse_mode="HTML", reply_markup=cancel_kb())
         return
-    if t == "📋 Service Fox របស់ខ្ញុំ":
+    if _fox_btn(t, "Service Fox"):
         _fox_list_my_services(uid); return
-    if t == "🗑️ លុប Service Fox":
+    if _fox_btn(t, "លុប Service Fox"):
         waiting[uid] = {"step": "fox_del_slug"}
         bot.send_message(uid, "🗑️ ផ្ញើ slug Service Fox ដែលចង់លុប\nឧ: <code>fox_freefire_xxx</code>", parse_mode="HTML", reply_markup=cancel_kb())
         return
-    if t == "⚙️ Fox Setup":
+    if _fox_btn(t, "Fox Setup"):
         cfg = _fox_load_cfg()
         bot.send_message(
             uid,
@@ -400,6 +419,23 @@ def _fox_admin_wait(message):
                     print("[inject_fox] WARN: could not place waiting steps cleanly")
             else:
                 print("[inject_fox] WARN: no waiting hook point")
+
+    # Wire into admin hub BEFORE "unknown button" catch-all
+    catch = '        bot.send_message(uid, "❓ ប្រើប៊ូតុង Menu ខាងក្រោម។", reply_markup=_kb_reply); return'
+    fox_hub = (
+        '        if (_hc in ("Game Topup",) or ("Game Topup" in (_hub or ""))):\n'
+        '            try:\n'
+        '                _fox_admin_panel(uid)\n'
+        '            except Exception as _fe:\n'
+        '                bot.send_message(uid, f"❌ Fox panel: {_fe}", reply_markup=admin_kb())\n'
+        '            return\n\n'
+        + catch
+    )
+    if catch in src and 'Game Topup" in (_hub' not in src:
+        src = src.replace(catch, fox_hub, 1)
+        print("[inject_fox] hub Game Topup wired")
+    else:
+        print("[inject_fox] hub wire skip")
 
     BOT.write_text(src, encoding="utf-8")
     print("[inject_fox] applied full master inject")
