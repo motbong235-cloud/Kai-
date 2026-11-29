@@ -43,62 +43,115 @@ fox_cfg = _fox_load_cfg() or fox_cfg or {}
 
 
 def _fox_apply_markup_and_reprice(uid, v):
-    """Save markup % and reprice all Fox services from fox_cost (or live API cost)."""
+    """Save markup % and reprice ALL Fox services.
+    Cost source priority: fox_cost → live API reseller_price → reverse from current price.
+    """
     cfg = _fox_load_cfg()
-    cfg["markup_pct"] = float(v)
+    try:
+        old_m = float(cfg.get("markup_pct") or 15)
+    except Exception:
+        old_m = 15.0
+    v = float(v)
+    cfg["markup_pct"] = v
     _fox_save_cfg(cfg)
-    # cache game details for cost lookup
     _game_cache = {}
+
+    def _item_cost(it):
+        for k in ("reseller_price", "price", "cost", "amount", "rate"):
+            if it.get(k) is not None:
+                try:
+                    c = float(it.get(k))
+                    if c > 0:
+                        return c
+                except Exception:
+                    pass
+        return None
+
     def _live_cost(s):
         gcode = str(s.get("fox_game_code") or "")
         icode = str(s.get("fox_item_code") or "")
-        if not gcode or not icode or not _fox_mod or not _fox_mod.fox_ready(cfg):
+        if not gcode or not icode or not _fox_mod:
             return None
         try:
+            if not _fox_mod.fox_ready(cfg):
+                return None
             if gcode not in _game_cache:
                 _game_cache[gcode] = _fox_mod.fox_game_detail(cfg, gcode) or {}
             detail = _game_cache[gcode]
-            items = detail.get("items") or detail.get("packages") or detail.get("products") or []
+            items = detail.get("items") or detail.get("packages") or detail.get("products") or detail.get("game_items") or []
             for it in items:
-                code = str(it.get("code") or it.get("id") or it.get("item_code") or "")
-                if code == icode:
-                    return float(it.get("price") or it.get("cost") or it.get("amount") or 0) or None
-        except Exception:
-            return None
+                code = str(it.get("code") or it.get("id") or it.get("item_code") or it.get("game_item_id") or "")
+                if code == icode or str(it.get("id") or "") == icode:
+                    return _item_cost(it)
+        except Exception as e:
+            try:
+                logger.warning("[fox reprice live] %s", e)
+            except Exception:
+                pass
         return None
+
     updated = 0
-    skipped = 0
+    samples = []
     for slug, s in list(smm_services.items()):
         if not isinstance(s, dict):
             continue
-        if not (s.get("fox") or s.get("provider_id") == "fox" or s.get("fox_game_code") or str(slug).startswith("fox_")):
+        is_fox = bool(
+            s.get("fox") or s.get("provider_id") == "fox" or s.get("fox_game_code")
+            or s.get("fox_item_code") or str(slug).startswith("fox_")
+        )
+        if not is_fox:
             continue
+        cost = None
         try:
-            cost = s.get("fox_cost")
-            cost = float(cost) if cost is not None else None
+            if s.get("fox_cost") is not None:
+                cost = float(s.get("fox_cost"))
         except Exception:
             cost = None
         if cost is None or cost <= 0:
             cost = _live_cost(s)
         if cost is None or cost <= 0:
-            skipped += 1
+            # reverse from current sell price using previous markup
+            try:
+                cur = float(s.get("flat_price") or s.get("price") or 0)
+            except Exception:
+                cur = 0.0
+            if cur > 0 and old_m > -100:
+                cost = cur / (1.0 + old_m / 100.0)
+        if cost is None or cost <= 0:
             continue
         try:
-            new_price = float(_fox_mod.sell_price(cost, float(v))) if _fox_mod else round(cost * (1 + float(v) / 100.0), 4)
+            if _fox_mod:
+                new_price = float(_fox_mod.sell_price(cost, v))
+            else:
+                new_price = float(cost) * (1.0 + v / 100.0)
         except Exception:
-            new_price = round(float(cost) * (1 + float(v) / 100.0), 4)
+            new_price = float(cost) * (1.0 + v / 100.0)
         try:
             new_price = _ceil_price_2(new_price)
         except Exception:
-            pass
+            try:
+                import math
+                new_price = math.ceil(new_price * 100 - 1e-12) / 100.0
+            except Exception:
+                new_price = round(new_price + 0.004999, 2)
+        old_p = s.get("flat_price") or s.get("price")
         s["fox_cost"] = float(cost)
-        s["flat_price"] = new_price
-        s["price"] = new_price
+        s["flat_price"] = float(new_price)
+        s["price"] = float(new_price)
+        s["fox"] = True
+        s["provider_id"] = "fox"
         smm_services[slug] = s
         updated += 1
+        if len(samples) < 5:
+            samples.append(f"• {s.get('label', slug)[:28]}: ${old_p} → <b>${new_price:.2f}</b>")
     if updated:
         _save(SMM_SVC_FILE, smm_services)
-    return updated
+    try:
+        logger.info("[fox reprice] markup=%s updated=%s", v, updated)
+    except Exception:
+        pass
+    return updated, samples
+
 
 def admin_fox_kb():
     """Admin submenu — Game Topup (Fox reseller)."""
@@ -212,7 +265,7 @@ def _fox_add_items_from_game(uid, game_code):
         if not icode:
             continue
         iname = str(it.get("name") or icode)
-        cost = float(it.get("price") or it.get("cost") or it.get("amount") or 0)
+        cost = float(it.get("reseller_price") or it.get("price") or it.get("cost") or it.get("amount") or 0)
         try:
             sell = float(_fox_mod.sell_price(cost, float(cfg.get("markup_pct") or 15)))
         except Exception:
@@ -387,9 +440,9 @@ def _fox_admin_wait(message):
             v = float(text.replace("%", "").strip())
             if v < 0 or v > 500:
                 raise ValueError("range")
-            updated = _fox_apply_markup_and_reprice(uid, v)
+            updated, samples = _fox_apply_markup_and_reprice(uid, v)
             waiting.pop(uid, None)
-            bot.send_message(uid, f"✅ Fox Markup = <b>{v:g}%</b>\n🔄 បានអាប់ដេត <b>{updated}</b> service", parse_mode="HTML", reply_markup=admin_fox_kb())
+            bot.send_message(uid, f"✅ Fox Markup = <b>{v:g}%</b>\n🔄 បានអាប់ដេត <b>{updated}</b> service" + (("\n" + "\n".join(samples)) if samples else ""), parse_mode="HTML", reply_markup=admin_fox_kb())
         except Exception:
             bot.send_message(uid, "⚠️ ផ្ញើលេខ % ត្រឹមត្រូវ (ឧ: 15)", reply_markup=cancel_kb())
         return

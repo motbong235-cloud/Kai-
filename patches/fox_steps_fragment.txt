@@ -4,11 +4,15 @@
                 v = float((text or "").replace("%", "").strip())
                 if v < 0 or v > 500:
                     raise ValueError("range")
-                updated = _fox_apply_markup_and_reprice(uid, v)
+                _res = _fox_apply_markup_and_reprice(uid, v)
+                updated = _res[0] if isinstance(_res, tuple) else _res
+                samples = _res[1] if isinstance(_res, tuple) and len(_res) > 1 else []
                 waiting.pop(uid, None)
                 tip = ""
                 if updated == 0:
-                    tip = "\n⚠️ គ្មាន service មាន fox_cost — ចុច ➕ បន្ថែម Game Fox ម្ដងទៀត"
+                    tip = "\n⚠️ គ្មាន Fox service ឲ្យអាប់ដេត — បន្ថែម Game Fox សិន"
+                elif samples:
+                    tip = "\n" + "\n".join(samples)
                 bot.send_message(
                     uid,
                     f"✅ Fox Markup = <b>{v:g}%</b>\n"
@@ -16,8 +20,8 @@
                     parse_mode="HTML",
                     reply_markup=admin_fox_kb(),
                 )
-            except Exception:
-                bot.send_message(uid, "⚠️ ផ្ញើលេខ % ត្រឹមត្រូវ (ឧ: 15)", reply_markup=cancel_kb())
+            except Exception as _me:
+                bot.send_message(uid, f"⚠️ Markup error: {_me}\nផ្ញើលេខ % (ឧ: 15)", reply_markup=cancel_kb())
             return
         if uid == ADMIN_ID and isinstance(step, dict) and step.get("step") == "fox_del_slug":
             slug = (text or "").strip()
