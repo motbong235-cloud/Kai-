@@ -437,6 +437,18 @@ def _fox_admin_wait(message):
     else:
         print("[inject_fox] hub wire skip")
 
+    # Hub: all fox submenu buttons
+    catch = '        bot.send_message(uid, "❓ ប្រើប៊ូតុង Menu ខាងក្រោម។", reply_markup=_kb_reply); return'
+    hub_path = Path(__file__).with_name("fox_hub_fragment.txt")
+    if catch in src and "_is_fox_hub" not in src and hub_path.exists():
+        src = src.replace(catch, hub_path.read_text(encoding="utf-8") + "\n" + catch, 1)
+        print("[inject_fox] hub ALL fox buttons wired")
+    _as = "        _is_master_admin = (uid == ADMIN_ID)  # gate for master-only features"
+    steps_path = Path(__file__).with_name("fox_steps_fragment.txt")
+    if _as in src and "Fox markup / delete slug" not in src and steps_path.exists():
+        src = src.replace(_as, _as + "\n" + steps_path.read_text(encoding="utf-8"), 1)
+        print("[inject_fox] waiting steps in admin section")
+
     BOT.write_text(src, encoding="utf-8")
     print("[inject_fox] applied full master inject")
 

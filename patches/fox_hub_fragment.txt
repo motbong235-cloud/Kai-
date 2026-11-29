@@ -1,0 +1,65 @@
+        # ── Fox / Game Topup (all submenu buttons) ──
+        def _is_fox_hub(txt, *keys):
+            s = (txt or "").strip()
+            core = _btn_core(s)
+            for k in keys:
+                if s == k or core == k or k in s or k in core:
+                    return True
+                bare = k
+                for ch in ("🎮", "➕", "💰", "💹", "📋", "🗑️", "⚙️", "📦", "🏠"):
+                    bare = bare.replace(ch, "").strip()
+                if bare and (s == bare or core == bare or bare in s or bare in core):
+                    return True
+            return False
+
+        if _is_fox_hub(_hub, "Game Topup"):
+            try:
+                _fox_admin_panel(uid)
+            except Exception as _fe:
+                bot.send_message(uid, f"❌ Fox panel: {_fe}", reply_markup=admin_kb())
+            return
+        if _is_fox_hub(_hub, "បញ្ជី Game Fox", "បន្ថែម Game Fox"):
+            try:
+                _fox_show_games(uid, 0)
+            except Exception as _fe:
+                bot.send_message(uid, f"❌ {_fe}", reply_markup=admin_fox_kb())
+            return
+        if _is_fox_hub(_hub, "Fox Balance"):
+            try:
+                cfg = _fox_load_cfg()
+                if not (_fox_mod and _fox_mod.fox_ready(cfg)):
+                    bot.send_message(uid, "⚠️ Fox មិន Ready — FOX_UID / KEY / SECRET", reply_markup=admin_fox_kb())
+                else:
+                    b = _fox_mod.fox_balance(cfg)
+                    bot.send_message(uid, f"💰 Fox Balance: <b>${b:.2f}</b>", parse_mode="HTML", reply_markup=admin_fox_kb())
+            except Exception as _fe:
+                bot.send_message(uid, f"❌ {_fe}", reply_markup=admin_fox_kb())
+            return
+        if _is_fox_hub(_hub, "Fox Markup"):
+            waiting[uid] = {"step": "fox_markup"}
+            bot.send_message(uid, "💹 ផ្ញើ Markup % (ឧ: <code>15</code>)", parse_mode="HTML", reply_markup=cancel_kb())
+            return
+        if _is_fox_hub(_hub, "Service Fox"):
+            try:
+                _fox_list_my_services(uid)
+            except Exception as _fe:
+                bot.send_message(uid, f"❌ {_fe}", reply_markup=admin_fox_kb())
+            return
+        if _is_fox_hub(_hub, "លុប Service Fox"):
+            waiting[uid] = {"step": "fox_del_slug"}
+            bot.send_message(uid, "🗑️ ផ្ញើ slug Service Fox\nឧ: <code>fox_freefire_xxx</code>", parse_mode="HTML", reply_markup=cancel_kb())
+            return
+        if _is_fox_hub(_hub, "Fox Setup"):
+            cfg = _fox_load_cfg()
+            bot.send_message(
+                uid,
+                "⚙️ <b>Fox Setup</b>\n"
+                f"UID: <code>{cfg.get('uid') or '—'}</code>\n"
+                f"Key: <code>{(str(cfg.get('api_key') or '—'))[:8]}…</code>\n"
+                f"Secret: {'✅' if cfg.get('api_secret') else '—'}\n"
+                "Render env: <code>FOX_UID</code> <code>FOX_API_KEY</code> <code>FOX_API_SECRET</code>",
+                parse_mode="HTML",
+                reply_markup=admin_fox_kb(),
+            )
+            return
+

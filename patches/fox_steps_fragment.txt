@@ -1,0 +1,26 @@
+        # ── Fox markup / delete slug ──
+        if uid == ADMIN_ID and isinstance(step, dict) and step.get("step") == "fox_markup":
+            try:
+                v = float((text or "").replace("%", "").strip())
+                if v < 0 or v > 500:
+                    raise ValueError("range")
+                cfg = _fox_load_cfg()
+                cfg["markup_pct"] = v
+                _fox_save_cfg(cfg)
+                waiting.pop(uid, None)
+                bot.send_message(uid, f"✅ Fox Markup = <b>{v:g}%</b>", parse_mode="HTML", reply_markup=admin_fox_kb())
+            except Exception:
+                bot.send_message(uid, "⚠️ ផ្ញើលេខ % ត្រឹមត្រូវ (ឧ: 15)", reply_markup=cancel_kb())
+            return
+        if uid == ADMIN_ID and isinstance(step, dict) and step.get("step") == "fox_del_slug":
+            slug = (text or "").strip()
+            s = smm_services.get(slug)
+            if s and (s.get("fox") or s.get("fox_game_code") or s.get("provider_id") == "fox"):
+                del smm_services[slug]
+                _save(SMM_SVC_FILE, smm_services)
+                waiting.pop(uid, None)
+                bot.send_message(uid, f"✅ លុប <code>{slug}</code>", parse_mode="HTML", reply_markup=admin_fox_kb())
+            else:
+                waiting.pop(uid, None)
+                bot.send_message(uid, "❌ រកមិនឃើញ Fox service នេះ", reply_markup=admin_fox_kb())
+            return
