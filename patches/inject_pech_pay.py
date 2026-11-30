@@ -13,7 +13,7 @@ def main():
         src = src.replace('"rielpay_enabled": True}', '"rielpay_enabled": True, "pech_enabled": True}', 1)
         print("[inject_pech] toggle")
     old_lab = 'PAY_METHOD_LABELS = {"aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay"}  # rielpay = user-facing ABA'
-    new_lab = 'PAY_METHOD_LABELS = {"aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay", "pech": "💠 Pech ABA KHQR"}  # pech'
+    new_lab = 'PAY_METHOD_LABELS = {"aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay", "pech": "💳 ABA KHQR"}  # pech'
     if old_lab in src:
         src = src.replace(old_lab, new_lab, 1)
         print("[inject_pech] labels")
@@ -45,7 +45,7 @@ def main():
     if needle in src and '("pech"' not in src[src.find(needle):src.find(needle)+250]:
         src = src.replace(
             needle,
-            needle + '\n        if pech_ok:    available.append(("pech", "💠 Pech ABA KHQR · Auto", "primary"))',
+            needle + '\n        if pech_ok:    available.append(("pech", "💳 ABA KHQR · Auto", "primary"))',
             1,
         )
         print("[inject_pech] list")
@@ -63,10 +63,10 @@ def main():
                 1,
             )
             print("[inject_pech] route")
-    if '"camrapid": "CamRapidPay KHQR",' in src and '"pech": "Pech ABA KHQR"' not in src:
+    if '"camrapid": "CamRapidPay KHQR",' in src and '"pech": "ABA KHQR"' not in src:
         src = src.replace(
             '"camrapid": "CamRapidPay KHQR",',
-            '"camrapid": "CamRapidPay KHQR",\n                "pech": "Pech ABA KHQR",',
+            '"camrapid": "CamRapidPay KHQR",\n                "pech": "ABA KHQR",',
             1,
         )
     BOT.write_text(src, encoding="utf-8")
