@@ -31,6 +31,7 @@ def has_kqp():
         return False
 
 def is_kqp_enabled():
+    """Toggle only — show in deposit picker even before key is set."""
     return bool(is_pay_method_enabled("kqp"))
 
 _last_kqp_error = ""

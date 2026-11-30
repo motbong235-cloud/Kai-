@@ -10,8 +10,7 @@ HELPERS = (ROOT / "patches" / "kqp_helpers_snippet.py").read_text(encoding="utf-
 def main():
     src = BOT.read_text(encoding="utf-8")
     if "def _send_deposit_qr_kqp(" in src:
-        print("[inject_kqp] already")
-        # still try admin UI
+        print("[inject_kqp] already — refresh admin UI")
         inject_admin(src)
         return
 
@@ -95,14 +94,14 @@ def main():
     if "pech_ok     = has_pech()" in src and "kqp_ok" not in src:
         src = src.replace(
             "pech_ok     = has_pech() and is_pech_enabled()",
-            "pech_ok     = has_pech() and is_pech_enabled()\n    kqp_ok      = has_kqp() and is_kqp_enabled()",
+            "pech_ok     = has_pech() and is_pech_enabled()\n    kqp_ok      = is_kqp_enabled()  # show picker even without key yet",
             1,
         )
         print("[inject_kqp] kqp_ok")
     elif 'rielpay_ok  = has_rielpay()' in src and "kqp_ok" not in src:
         src = src.replace(
             'rielpay_ok  = has_rielpay() and is_pay_method_enabled("rielpay")',
-            'rielpay_ok  = has_rielpay() and is_pay_method_enabled("rielpay")\n    kqp_ok      = has_kqp() and is_kqp_enabled()',
+            'rielpay_ok  = has_rielpay() and is_pay_method_enabled("rielpay")\n    kqp_ok      = is_kqp_enabled()  # show picker even without key yet',
             1,
         )
         print("[inject_kqp] kqp_ok2")
@@ -337,6 +336,17 @@ def cb_set_kqp(call):
                 changed = True
                 print("[inject_kqp] waiting")
                 break
+
+    # Finance submenu
+    fin = 'def admin_finance_kb():\n    """Wallet / deposit / bonus submenu."""\n    kb = ReplyKeyboardMarkup(resize_keyboard=True)'
+    if fin in src and 'KeyboardButton("💳 KHQR PAY"' not in src[src.find('def admin_finance_kb'):src.find('def admin_finance_kb')+600]:
+        src = src.replace(
+            fin,
+            fin + '\n    kb.row(KeyboardButton("💳 KHQR PAY", color="progress"))',
+            1,
+        )
+        changed = True
+        print("[inject_kqp] finance menu")
 
     if changed:
         BOT.write_text(src, encoding="utf-8")
