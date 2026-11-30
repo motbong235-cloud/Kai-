@@ -196,16 +196,43 @@ def _send_deposit_qr_pech(uid, amount, promo_code_name=None, bonus=0.0, promo_bo
         f"🔖 <code>{payment_id or dep_id}</code>"
         f"{exp_line}\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"📱 ស្កេន QR តាម App ធនាគារ (ABA / KHQR)\n"
+        f"📱 ស្កេន QR ឬចុច «OPEN ABA Mobile»\n"
         f"✅ បង់រួច Balance ចូលស្វ័យប្រវត្តិ"
     )
+
+    # Inline: OPEN ABA Mobile (Telegram needs https)
+    kb_pay = None
+    try:
+        aba_https = None
+        link_src = (
+            data.get("abapay_deeplink")
+            or data.get("aba_deeplink")
+            or data.get("deeplink")
+            or data.get("deep_link")
+            or qr_data
+            or ""
+        )
+        if link_src and "_aba_mobile_https_link" in globals():
+            aba_https = _aba_mobile_https_link(link_src)
+        if not aba_https and qr_data and "_aba_mobile_https_link" in globals():
+            aba_https = _aba_mobile_https_link(str(qr_data))
+        if aba_https and str(aba_https).startswith("http"):
+            kb_pay = InlineKeyboardMarkup()
+            try:
+                kb_pay.add(InlineKeyboardButton("🏦 OPEN ABA Mobile", url=str(aba_https), color="active"))
+            except TypeError:
+                kb_pay.add(InlineKeyboardButton("🏦 OPEN ABA Mobile", url=str(aba_https)))
+    except Exception as _e:
+        logger.debug("[pech] open aba btn: %s", _e)
+        kb_pay = None
+
 
     photo_sent = False
     # 1) Official Pech QR card (if API returns card image)
     card_blob = _pech_fetch_card_bytes(data, payment_id)
     if card_blob:
         try:
-            bot.send_photo(uid, card_blob, caption=cap, parse_mode="HTML")
+            bot.send_photo(uid, card_blob, caption=cap, parse_mode="HTML", reply_markup=kb_pay)
             photo_sent = True
         except Exception as e:
             logger.warning("[pech] send card: %s", e)
@@ -218,7 +245,7 @@ def _send_deposit_qr_pech(uid, amount, promo_code_name=None, bonus=0.0, promo_bo
                 buf = fn(str(qr_data), amount=amount, ref=payment_id or dep_id, label="ABA KHQR")
                 if hasattr(buf, "seek"):
                     buf.seek(0)
-                bot.send_photo(uid, buf, caption=cap, parse_mode="HTML")
+                bot.send_photo(uid, buf, caption=cap, parse_mode="HTML", reply_markup=kb_pay)
                 photo_sent = True
             else:
                 import qrcode as _qr
@@ -226,13 +253,13 @@ def _send_deposit_qr_pech(uid, amount, promo_code_name=None, bonus=0.0, promo_bo
                 buf = io.BytesIO()
                 img.save(buf, format="PNG")
                 buf.seek(0)
-                bot.send_photo(uid, buf, caption=cap, parse_mode="HTML")
+                bot.send_photo(uid, buf, caption=cap, parse_mode="HTML", reply_markup=kb_pay)
                 photo_sent = True
         except Exception as e:
             logger.warning("[pech] qr card: %s", e)
 
     if not photo_sent:
-        bot.send_message(uid, cap, parse_mode="HTML")
+        bot.send_message(uid, cap, parse_mode="HTML", reply_markup=kb_pay)
 
     try:
         pnotify(
