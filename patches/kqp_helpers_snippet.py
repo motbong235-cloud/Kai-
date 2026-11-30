@@ -129,13 +129,6 @@ def _send_deposit_qr_kqp(uid, amount, promo_code_name=None, bonus=0.0, promo_bon
                 kb_pay.add(InlineKeyboardButton("🏦 OPEN ABA Mobile", url=str(aba_https), color="active"))
             except TypeError:
                 kb_pay.add(InlineKeyboardButton("🏦 OPEN ABA Mobile", url=str(aba_https)))
-        if checkout and str(checkout).startswith("http"):
-            if kb_pay is None:
-                kb_pay = InlineKeyboardMarkup()
-            try:
-                kb_pay.add(InlineKeyboardButton("🌐 បើក Checkout", url=str(checkout), color="primary"))
-            except TypeError:
-                kb_pay.add(InlineKeyboardButton("🌐 បើក Checkout", url=str(checkout)))
     except Exception as e:
         logger.debug("[kqp] buttons: %s", e)
 
