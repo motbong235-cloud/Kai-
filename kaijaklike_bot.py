@@ -428,8 +428,26 @@ JLA_CREATE_URL     = os.getenv("JLA_CREATE_URL", f"{JLA_BASE_URL}/api/create-tra
 JLA_CHECK_URL      = os.getenv("JLA_CHECK_URL", f"{JLA_BASE_URL}/api/check-payment-status")
 # Optional outbound proxy for JLA calls only (e.g. http://user:pass@host:port) — use when Render's IP is blocked by JLA's Cloudflare
 JLA_PROXY          = os.getenv("JLA_PROXY", "").strip()
+def _effective_jla_proxy():
+    """Admin-set proxy in bot first, then env JLA_PROXY."""
+    try:
+        return (jla_cfg.get("proxy") or JLA_PROXY or "").strip()
+    except Exception:
+        return JLA_PROXY
 def _jla_proxies():
-    return {"http": JLA_PROXY, "https": JLA_PROXY} if JLA_PROXY else None
+    px = _effective_jla_proxy()
+    return {"http": px, "https": px} if px else None
+def _mask_proxy(px):
+    """hide user:pass → scheme://***@host:port"""
+    if not px:
+        return "— មិនប្រើ —"
+    try:
+        sch, rest = px.split("://", 1)
+        if "@" in rest:
+            rest = "***@" + rest.rsplit("@", 1)[1]
+        return f"{sch}://{rest}"
+    except Exception:
+        return "(កំណត់ហើយ)"
 # Cloudflare on payway.jlastore.com blocks bare python-requests UA → use browser-like headers
 JLA_HTTP_HEADERS = {
     "Content-Type": "application/json",
@@ -6476,6 +6494,18 @@ def cb_set_jla(call):
             parse_mode="HTML",
         )
         return
+    if action == "proxy":
+        waiting[uid] = "set_jla_proxy"
+        bot.answer_callback_query(call.id)
+        bot.send_message(
+            uid,
+            "🌐 <b>ផ្ញើ HTTP Proxy សម្រាប់ JLA</b>\n"
+            "ឧ. <code>http://user:pass@host:port</code> ឬ <code>http://host:port</code>\n"
+            "ប្រើតែពេល Render IP ត្រូវ Cloudflare 403។ (សារនេះនឹងត្រូវលុបវិញ)\n"
+            "➖ ផ្ញើ <code>-</code> ដើម្បីលុប (មិនប្រើ proxy)",
+            parse_mode="HTML",
+        )
+        return
     if action == "test":
         bot.answer_callback_query(call.id, "🧪 Testing…")
         if not has_jla():
@@ -12186,6 +12216,7 @@ def handle_msg(message):
             src = "📁 ក្នុង Bot" if (jla_cfg.get("aba_data") or "").strip() else ("⚙️ env" if (JLA_ABA_DATA or "").strip() else "❌")
             kb2 = InlineKeyboardMarkup()
             kb2.add(InlineKeyboardButton("✏️ បំពេញ / ប្តូរ ABA Link", callback_data="set_jla:edit", color="progress"))
+            kb2.add(InlineKeyboardButton("🌐 Proxy (បើ 403)", callback_data="set_jla:proxy", color="progress"))
             kb2.add(InlineKeyboardButton("🧪 Test $0.10", callback_data="set_jla:test", color="active"))
             kb2.add(InlineKeyboardButton("🗑 លុប Link", callback_data="set_jla:clear", color="danger"))
             bot.send_message(
@@ -12194,6 +12225,7 @@ def handle_msg(message):
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"🔗 Link: <code>{_tg_escape(masked, 80)}</code>\n"
                 f"📌 Source: {src}\n"
+                f"🌐 Proxy: <code>{_tg_escape(_mask_proxy(_effective_jla_proxy()), 80)}</code>\n"
                 f"━━━━━━━━━━━━━━━━━━\n"
                 f"យក Payment Link ពី <b>ABA Merchant App</b> រួចបិទភ្ជាប់ទីនេះ។\n"
                 f"Webhook: <code>/webhook/jla</code>",
@@ -12353,6 +12385,26 @@ def handle_msg(message):
             jla_cfg["aba_data"] = val
             _save(JLA_CFG_FILE, jla_cfg)
             bot.send_message(uid, f"✅ រក្សាទុក JLA ABA link ហើយ!\n<code>{_tg_escape(val[:60], 60)}…</code>", parse_mode="HTML", reply_markup=admin_settings_kb())
+            return
+
+        if step == "set_jla_proxy" or (isinstance(step, dict) and step.get("step") == "set_jla_proxy"):
+            waiting.pop(uid, None)
+            val = text.strip()
+            try:
+                bot.delete_message(uid, message.message_id)   # remove the message containing credentials
+            except Exception:
+                pass
+            if val in ("-", "clear", "លុប"):
+                jla_cfg["proxy"] = ""
+                _save(JLA_CFG_FILE, jla_cfg)
+                bot.send_message(uid, "✅ JLA Proxy លុបហើយ (មិនប្រើ proxy)", reply_markup=admin_settings_kb())
+                return
+            if not (val.startswith("http://") or val.startswith("https://")):
+                bot.send_message(uid, "❌ ត្រូវចាប់ផ្តើមដោយ <code>http://</code> ឬ <code>https://</code>", parse_mode="HTML", reply_markup=admin_settings_kb())
+                return
+            jla_cfg["proxy"] = val
+            _save(JLA_CFG_FILE, jla_cfg)
+            bot.send_message(uid, f"✅ រក្សាទុក JLA Proxy ហើយ\n<code>{_tg_escape(_mask_proxy(val), 80)}</code>\nសាក 🧪 Test $0.10", parse_mode="HTML", reply_markup=admin_settings_kb())
             return
 
         if step == "set_rielpay_key" or (isinstance(step, dict) and step.get("step") == "set_rielpay_key"):
