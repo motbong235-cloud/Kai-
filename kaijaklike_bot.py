@@ -12399,8 +12399,15 @@ def handle_msg(message):
                 _save(JLA_CFG_FILE, jla_cfg)
                 bot.send_message(uid, "✅ JLA Proxy លុបហើយ (មិនប្រើ proxy)", reply_markup=admin_settings_kb())
                 return
-            if not (val.startswith("http://") or val.startswith("https://")):
-                bot.send_message(uid, "❌ ត្រូវចាប់ផ្តើមដោយ <code>http://</code> ឬ <code>https://</code>", parse_mode="HTML", reply_markup=admin_settings_kb())
+            try:
+                from urllib.parse import urlparse as _up
+                _u = _up(val)
+                _okp = _u.scheme in ("http", "https") and bool(_u.hostname) and _u.port is not None \
+                       and _u.hostname.lower() not in ("host", "hostname", "example.com", "your-proxy")
+            except Exception:
+                _okp = False
+            if not _okp:
+                bot.send_message(uid, "❌ Proxy មិនត្រឹមត្រូវ — ត្រូវជា <code>http://IP-ពិត:PORT</code> ឬ <code>http://user:pass@IP-ពិត:PORT</code>\n(<code>host:port</code> ជាគ្រាន់តែឧទាហរណ៍ ត្រូវជំនួសដោយ proxy ពិត)", parse_mode="HTML", reply_markup=admin_settings_kb())
                 return
             jla_cfg["proxy"] = val
             _save(JLA_CFG_FILE, jla_cfg)
