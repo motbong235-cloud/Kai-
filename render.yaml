@@ -19,5 +19,17 @@ services:
         sync: false
       - key: FOX_API_SECRET
         sync: false
+      - key: ABA_API_KEY
+        sync: false
+      - key: ABA_MERCHANT_ID
+        sync: false
+      - key: BARAY_API_KEY
+        sync: false
+      - key: BARAY_SK
+        sync: false
+      - key: BARAY_IV
+        sync: false
+      - key: JLA_ABA_DATA
+        sync: false
       - key: PYTHON_VERSION
         value: "3.11.0"
