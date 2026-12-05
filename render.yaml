@@ -23,12 +23,6 @@ services:
         sync: false
       - key: ABA_MERCHANT_ID
         sync: false
-      - key: BARAY_API_KEY
-        sync: false
-      - key: BARAY_SK
-        sync: false
-      - key: BARAY_IV
-        sync: false
       - key: JLA_ABA_DATA
         sync: false
       - key: PYTHON_VERSION

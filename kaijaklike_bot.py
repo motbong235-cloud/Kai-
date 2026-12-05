@@ -420,14 +420,8 @@ RIELPAY_BASE_URL   = os.getenv("RIELPAY_BASE_URL", "https://rielpays.com").rstri
 RIELPAY_CREATE_URL = os.getenv("RIELPAY_CREATE_URL", f"{RIELPAY_BASE_URL}/v1/payments")
 RIELPAY_TIMEOUT    = int(os.getenv("RIELPAY_TIMEOUT", "35") or 35)
 
-# ── Baray.io (ABA + ACLEDA + Sathapana + Wing KHQR aggregator) ──
-BARAY_API_KEY      = os.getenv("BARAY_API_KEY", "")
-BARAY_SK           = os.getenv("BARAY_SK", "")
-BARAY_IV           = os.getenv("BARAY_IV", "")
-BARAY_BASE_URL     = os.getenv("BARAY_BASE_URL", "https://api.baray.io").rstrip("/")
-BARAY_PAY_URL      = os.getenv("BARAY_PAY_URL", f"{BARAY_BASE_URL}/pay")
-
 # ── JLA Payway (payway.jlastore.com) — free wrapper over YOUR ABA PayWay link ──
+# Admin អាចបំពេញ link ក្នុង bot (Settings) — env JLA_ABA_DATA ជា fallback
 JLA_ABA_DATA       = os.getenv("JLA_ABA_DATA", "")
 JLA_BASE_URL       = os.getenv("JLA_BASE_URL", "https://payway.jlastore.com").rstrip("/")
 JLA_CREATE_URL     = os.getenv("JLA_CREATE_URL", f"{JLA_BASE_URL}/api/create-tran")
@@ -510,6 +504,7 @@ CAMRAPID_CFG_FILE= _dpath("smm_camrapid.json")
 ABA_CFG_FILE    = _dpath("smm_aba.json")
 KHPAY_CFG_FILE  = _dpath("smm_khpay.json")
 RIELPAY_CFG_FILE = _dpath("smm_rielpay.json")
+JLA_CFG_FILE     = _dpath("smm_jla.json")  # {aba_data: "https://link.payway.com.kh/..."}
 WEBHOOK_CFG_FILE = _dpath("smm_webhook.json")
 PAYTOGGLE_CFG_FILE = _dpath("smm_paytoggle.json")   # បិទ/បើក វិធីទូទាត់ម្តងៗ (v13)
 EMOJI_FILE      = _mdpath("smm_emoji.json")   # ចែក share រួមគ្នារវាង bot ដើម និង clone ទាំងអស់ (មិនញែកតាម DATA_DIR ទេ)
@@ -1318,8 +1313,9 @@ camrapid_cfg = _load(CAMRAPID_CFG_FILE, {"key": ""})            # live-editable 
 aba_cfg      = _load(ABA_CFG_FILE, {"key": "", "merchant_id": ""})  # live-editable ABA PayWay (KHMER SYSTEM) key/merchant
 khpay_cfg    = _load(KHPAY_CFG_FILE, {"key": "", "merchant_id": ""})
 rielpay_cfg  = _load(RIELPAY_CFG_FILE, {"key": ""})
+jla_cfg      = _load(JLA_CFG_FILE, {"aba_data": ""})
 webhook_cfg  = _load(WEBHOOK_CFG_FILE, {"url": ""})              # live-editable CamRapidPay webhook URL
-paytoggle_cfg= _load(PAYTOGGLE_CFG_FILE, {"camrapid_enabled": False, "baray_enabled": True, "jla_enabled": True, "aba_enabled": True, "khpay_enabled": True, "rielpay_enabled": True})  # បិទ/បើក វិធីទូទាត់ (v13)
+paytoggle_cfg= _load(PAYTOGGLE_CFG_FILE, {"camrapid_enabled": False, "jla_enabled": True, "aba_enabled": True, "khpay_enabled": True, "rielpay_enabled": True})  # បិទ/បើក វិធីទូទាត់ (v13)
 paytoggle_cfg["camrapid_enabled"] = False  # hard-disable CamRapidPay
 
 
@@ -1452,7 +1448,7 @@ def _log_payment_startup():
 
 
 
-PAY_METHOD_LABELS = {"baray": "🏦 Baray (ACLEDA/ABA/Wing)", "jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay"}  # rielpay = user-facing ABA
+PAY_METHOD_LABELS = {"jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay"}  # rielpay = user-facing ABA
 
 def is_pay_method_enabled(method):
     """True បើ admin មិនទាន់បិទវិធីទូទាត់នេះទេ។
@@ -1470,8 +1466,6 @@ def _paytoggle_status_lines():
     for method, label in PAY_METHOD_LABELS.items():
         if method == "camrapid":
             configured = bool(_effective_camrapid_key())
-        elif method == "baray":
-            configured = has_baray()
         elif method == "jla":
             configured = has_jla()
         elif method == "aba":
@@ -5018,115 +5012,23 @@ def _build_aba_app_deeplink(data):
     return None
 
 # ═══════════════════════════════════════════════════════════
-#  BARAY.IO — ABA / ACLEDA / Sathapana / Wing
-# ═══════════════════════════════════════════════════════════
-_last_baray_error = ""
-_baray_seen_events = set()
-
-def has_baray():
-    return bool(BARAY_API_KEY and BARAY_SK and BARAY_IV)
-
-def _baray_encrypt(payload: dict) -> str:
-    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from cryptography.hazmat.primitives import padding
-    from cryptography.hazmat.backends import default_backend
-    import base64, json as _json
-    key = base64.b64decode(BARAY_SK)
-    iv  = base64.b64decode(BARAY_IV)
-    raw = _json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(raw) + padder.finalize()
-    cipher = Cipher(algorithms.AES(key), modes.CBC(iv), backend=default_backend())
-    enc = cipher.encryptor()
-    ct = enc.update(padded) + enc.finalize()
-    return base64.b64encode(ct).decode("ascii")
-
-def _baray_decrypt(encrypted_b64: str) -> str:
-    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from cryptography.hazmat.primitives import padding
-    from cryptography.hazmat.backends import default_backend
-    import base64
-    key = base64.b64decode(BARAY_SK)
-    iv  = base64.b64decode(BARAY_IV)
-    ct  = base64.b64decode(encrypted_b64)
-    cipher = Cipher(algorithms.AES(key), modes.CBC(iv), backend=default_backend())
-    dec = cipher.decryptor()
-    padded = dec.update(ct) + dec.finalize()
-    unpadder = padding.PKCS7(128).unpadder()
-    plain = unpadder.update(padded) + unpadder.finalize()
-    return plain.decode("utf-8")
-
-def _baray_create(uid, amount, order_id, currency="USD"):
-    global _last_baray_error
-    if not has_baray():
-        _last_baray_error = "BARAY_API_KEY / BARAY_SK / BARAY_IV មិនបានកំណត់"
-        logger.error(f"[baray_create] {_last_baray_error}")
-        return None
-    try:
-        amt = f"{round(float(amount), 2):.2f}"
-        payload = {
-            "amount": amt, "currency": currency, "order_id": str(order_id),
-            "tracking": {"uid": str(uid), "source": "kaijaklike"},
-            "intent_lifetime": 15,
-        }
-        encrypted = _baray_encrypt(payload)
-        logger.info(f"[baray_create] uid={uid} order={order_id} amount={amt}")
-        r = http.post(BARAY_PAY_URL, headers={"Content-Type": "application/json", "x-api-key": BARAY_API_KEY, "Accept": "application/json"}, json={"data": encrypted}, timeout=20)
-        logger.info(f"[baray_create] HTTP {r.status_code}")
-        data = r.json() if r.content else {}
-        if r.status_code != 200:
-            _last_baray_error = f"HTTP {r.status_code}: {str(data)[:200]}"
-            logger.error(f"[baray_create] {_last_baray_error}")
-            return None
-        intent_id = data.get("intent_id") or data.get("_id") or ""
-        checkout = data.get("checkout_url") or (f"https://pay.baray.io/{intent_id}" if intent_id else "")
-        if not intent_id or not checkout:
-            _last_baray_error = f"missing intent/checkout: {data}"
-            return None
-        return {"intent_id": intent_id, "checkout_url": checkout, "order_id": data.get("order_id") or order_id, "amount": data.get("amount") or amt, "currency": data.get("currency") or currency, "target": data.get("target", ""), "raw": data}
-    except Exception as e:
-        _last_baray_error = str(e)
-        logger.error(f"[baray_create] {e}")
-        return None
-
-def _send_deposit_qr_baray(uid, amount, promo_code_name=None, bonus=0.0, promo_bonus=0.0, auto_bonus=0.0):
-    uid_str = str(uid)
-    order_id = f"dep_{uid}_{int(time.time())}"
-    data = _baray_create(uid, amount, order_id)
-    if not data:
-        bot.send_message(uid, f"❌ <b>Baray បរាជ័យ</b>\n<code>{_tg_escape(_last_baray_error, 180)}</code>", parse_mode="HTML", reply_markup=main_kb(uid))
-        return
-    dep_id = order_id
-    smm_deps[dep_id] = {"uid": uid_str, "amount": float(amount), "status": "pending", "reference": order_id, "method": "baray", "intent_id": data["intent_id"], "checkout_url": data["checkout_url"], "ts": int(time.time()), "promo": promo_code_name or "", "bonus": float(bonus or 0), "promo_bonus": float(promo_bonus or 0), "auto_bonus": float(auto_bonus or 0)}
-    _save(SMM_DEP_FILE, smm_deps)
-    bonus_line = f"\n🎁 Bonus: <b>+${float(bonus):.2f}</b>" if bonus and float(bonus) > 0 else ""
-    target_note = " (TEST)" if str(data.get("target") or "").upper() == "DEVELOPMENT" else ""
-    cap = (f"🏦 <b>Baray KHQR{target_note}</b> — ABA · ACLEDA · Wing · Sathapana\n━━━━━━━━━━━━━━━━━━\n💵 ចំនួន: <b>${float(amount):.2f}</b>{bonus_line}\n🔖 Ref: <code>{order_id}</code>\n━━━━━━━━━━━━━━━━━━\n1️⃣ ចុចប៊ូតុង → ជ្រើសធនាគារ\n2️⃣ ស្កេន KHQR / បើក App\n3️⃣ Balance ចូលស្វ័យប្រវត្តិ\n<i>Link ~15 នាទី</i>")
-    kb = InlineKeyboardMarkup()
-    try:
-        kb.add(InlineKeyboardButton("🏦 បើក Baray Checkout", url=data["checkout_url"], color="active"))
-    except TypeError:
-        kb.add(InlineKeyboardButton("🏦 បើក Baray Checkout", url=data["checkout_url"]))
-    bot.send_message(uid, cap, parse_mode="HTML", reply_markup=kb)
-    try:
-        pnotify(f"🆕 <b>Baray QR</b>\n👤 <code>{uid_str}</code>\n💵 ${float(amount):.2f}\n🔖 <code>{order_id}</code>")
-    except Exception:
-        pass
-
-# ═══════════════════════════════════════════════════════════
 #  JLA PAYWAY — free ABA payment-link wrapper
 # ═══════════════════════════════════════════════════════════
 _last_jla_error = ""
 
+def _effective_jla_aba_data():
+    """Admin-set link in bot first, then env JLA_ABA_DATA."""
+    return (jla_cfg.get("aba_data") or JLA_ABA_DATA or "").strip()
+
 def has_jla():
-    link = (JLA_ABA_DATA or "").strip()
+    link = _effective_jla_aba_data()
     return bool(link and ("link.payway.com.kh" in link or link.startswith("http")))
 
 def _jla_create(uid, amount, tran_id, webhook_url=""):
     global _last_jla_error
-    aba_data = (JLA_ABA_DATA or "").strip()
+    aba_data = _effective_jla_aba_data()
     if not aba_data:
-        _last_jla_error = "JLA_ABA_DATA មិនបានកំណត់ (ABA payment link)"
+        _last_jla_error = "JLA ABA link មិនបានកំណត់ — Admin → 💳 JLA Payway"
         logger.error(f"[jla_create] {_last_jla_error}")
         return None
     try:
@@ -5601,10 +5503,6 @@ def _send_deposit_qr(uid, amount, promo_code=None, label="💸 ដាក់ល�
     if method == "aba":
         _send_deposit_qr_aba(uid, amount, promo_code_name=promo_code_name, bonus=bonus,
                               promo_bonus=promo_bonus, auto_bonus=auto_bonus)
-        return
-    if method == "baray":
-        _send_deposit_qr_baray(uid, amount, promo_code_name=promo_code_name, bonus=bonus,
-                               promo_bonus=promo_bonus, auto_bonus=auto_bonus)
         return
     if method == "jla":
         _send_deposit_qr_jla(uid, amount, promo_code_name=promo_code_name, bonus=bonus,
@@ -6352,7 +6250,6 @@ def _process_deposit(uid, uid_str, amount, promo_code=None, method=None):
     aba_ok      = has_aba_payway() and is_pay_method_enabled("aba")
     khpay_ok    = has_khpay() and is_pay_method_enabled("khpay")
     rielpay_ok  = has_rielpay() and is_pay_method_enabled("rielpay")
-    baray_ok    = has_baray() and is_pay_method_enabled("baray")
     jla_ok      = has_jla() and is_pay_method_enabled("jla")
     # Clone កំណត់ pay_method តែមួយ → ចូលចិត្ត method នោះ ប៉ុន្តែបើមិន ready រក fallback
     _pref = (os.getenv("PAY_METHOD") or "auto").strip().lower()
@@ -6375,7 +6272,6 @@ def _process_deposit(uid, uid_str, amount, promo_code=None, method=None):
     if method is None:
         available = []
         if camrapid_ok: available.append(("camrapid", "🔄 CamRapidPay KHQR", "active"))
-        if baray_ok:    available.append(("baray", "🏦 Baray · ACLEDA/ABA/Wing", "active"))
         if jla_ok:      available.append(("jla", "💳 JLA Payway · ABA link", "primary"))
         if aba_ok:      available.append(("aba", "💳 ABA PayWay · Auto QR", "primary"))
         if khpay_ok:    available.append(("khpay", "💠 KHPAY · Auto QR", "progress"))
@@ -6476,6 +6372,42 @@ def cb_dep_method(call):
         return
     _process_deposit(uid, uid_str, pending["amount"], pending.get("promo_code"), method=method)
 
+
+@bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("set_jla:"))
+def cb_set_jla(call):
+    uid = call.message.chat.id
+    if uid != ADMIN_ID:
+        bot.answer_callback_query(call.id, "🚫"); return
+    action = call.data.split(":", 1)[1]
+    if action == "clear":
+        jla_cfg["aba_data"] = ""
+        _save(JLA_CFG_FILE, jla_cfg)
+        bot.answer_callback_query(call.id, "✅ លុប Link ហើយ")
+        bot.send_message(uid, "✅ JLA ABA link លុបហើយ។ បើ env មាន JLA_ABA_DATA នឹងប្រើជំនួស។", reply_markup=admin_settings_kb())
+        return
+    if action == "edit":
+        waiting[uid] = "set_jla_aba_data"
+        bot.answer_callback_query(call.id)
+        bot.send_message(
+            uid,
+            "🔗 <b>ផ្ញើ ABA Payment Link សម្រាប់ JLA</b>\n"
+            "ឧ. <code>https://link.payway.com.kh/ABA...</code>\n"
+            "យកពី ABA Merchant App → Payment Link\n"
+            "➖ ផ្ញើ <code>-</code> ដើម្បីលុប",
+            parse_mode="HTML",
+        )
+        return
+    if action == "test":
+        bot.answer_callback_query(call.id, "🧪 Testing…")
+        if not has_jla():
+            bot.send_message(uid, "❌ មិនទាន់មាន ABA link — បំពេញសិន")
+            return
+        data = _jla_create(uid, 0.10, f"test_jla_{int(time.time())}")
+        if not data:
+            bot.send_message(uid, f"❌ Test បរាជ័យ\n<code>{_tg_escape(_last_jla_error, 200)}</code>", parse_mode="HTML")
+        else:
+            bot.send_message(uid, f"✅ Test OK\n🔖 <code>{data.get('tran_id')}</code>\n🔗 {data.get('checkout_url')}", parse_mode="HTML")
+        return
 
 @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("set_rielpay:"))
 def cb_set_rielpay(call):
@@ -6661,8 +6593,9 @@ def admin_settings_kb():
                KeyboardButton("👥 Sub Admins", color="progress"))
     kb.row(KeyboardButton("💳 ABA PayWay Key", color="progress"),
            KeyboardButton("💠 KHPAY Key", color="progress"))
-    kb.row(KeyboardButton("🔑 RielPay API (ABA)", color="progress"),
-           KeyboardButton("🔀 វិធីទូទាត់", color="progress"))
+    kb.row(KeyboardButton("💳 JLA Payway (ABA link)", color="active"),
+           KeyboardButton("🔑 RielPay API (ABA)", color="progress"))
+    kb.row(KeyboardButton("🔀 វិធីទូទាត់", color="progress"))
     kb.row(KeyboardButton("⏳ QR Cooldown", color="progress"))
     if IS_MASTER:
         kb.row(KeyboardButton("📢 Force Subscribe", color="progress"))
@@ -12168,6 +12101,28 @@ def handle_msg(message):
                 parse_mode="HTML", reply_markup=kb2); return
 
         
+        if text == "💳 JLA Payway (ABA link)":
+            link = _effective_jla_aba_data()
+            masked = (link[:40] + "…") if len(link) > 40 else (link or "— មិនទាន់កំណត់ —")
+            src = "📁 ក្នុង Bot" if (jla_cfg.get("aba_data") or "").strip() else ("⚙️ env" if (JLA_ABA_DATA or "").strip() else "❌")
+            kb2 = InlineKeyboardMarkup()
+            kb2.add(InlineKeyboardButton("✏️ បំពេញ / ប្តូរ ABA Link", callback_data="set_jla:edit", color="progress"))
+            kb2.add(InlineKeyboardButton("🧪 Test $0.10", callback_data="set_jla:test", color="active"))
+            kb2.add(InlineKeyboardButton("🗑 លុប Link", callback_data="set_jla:clear", color="danger"))
+            bot.send_message(
+                uid,
+                f"💳 <b>JLA Payway</b> (payway.jlastore.com)\n"
+                f"━━━━━━━━━━━━━━━━━━\n"
+                f"🔗 Link: <code>{_tg_escape(masked, 80)}</code>\n"
+                f"📌 Source: {src}\n"
+                f"━━━━━━━━━━━━━━━━━━\n"
+                f"យក Payment Link ពី <b>ABA Merchant App</b> រួចបិទភ្ជាប់ទីនេះ។\n"
+                f"Webhook: <code>/webhook/jla</code>",
+                parse_mode="HTML",
+                reply_markup=kb2,
+            )
+            return
+
         if text == "🔑 RielPay API (ABA)":
             if uid != ADMIN_ID:
                 bot.send_message(uid, "🚫 Master Admin only!", reply_markup=sub_admin_kb()); return
@@ -12305,6 +12260,22 @@ def handle_msg(message):
             return
 
         
+        if step == "set_jla_aba_data" or (isinstance(step, dict) and step.get("step") == "set_jla_aba_data"):
+            waiting.pop(uid, None)
+            val = text.strip()
+            if val in ("-", "clear", "លុប"):
+                jla_cfg["aba_data"] = ""
+                _save(JLA_CFG_FILE, jla_cfg)
+                bot.send_message(uid, "✅ JLA ABA link លុបហើយ!", reply_markup=admin_settings_kb())
+                return
+            if not (val.startswith("http") and ("payway.com.kh" in val or "link." in val)):
+                bot.send_message(uid, "❌ ត្រូវជា URL ប្រភេទ\n<code>https://link.payway.com.kh/...</code>", parse_mode="HTML", reply_markup=admin_settings_kb())
+                return
+            jla_cfg["aba_data"] = val
+            _save(JLA_CFG_FILE, jla_cfg)
+            bot.send_message(uid, f"✅ រក្សាទុក JLA ABA link ហើយ!\n<code>{_tg_escape(val[:60], 60)}…</code>", parse_mode="HTML", reply_markup=admin_settings_kb())
+            return
+
         if step == "set_rielpay_key" or (isinstance(step, dict) and step.get("step") == "set_rielpay_key"):
             waiting.pop(uid, None)
             if text.strip() == "-":
@@ -13248,36 +13219,6 @@ def camrapid_webhook():
         return jsonify({"received": False}), 200
 
 
-@flask_app.route("/webhook/baray", methods=["POST"])
-def baray_webhook():
-    try:
-        data = flask_request.get_json(silent=True) or {}
-        logger.info(f"[baray_webhook] received keys={list(data.keys())}")
-        event_id = str(data.get("event_id") or flask_request.headers.get("X-Baray-Event-Id") or "").strip()
-        if event_id and event_id in _baray_seen_events:
-            return jsonify({"received": True, "ok": True, "dup": True}), 200
-        enc = data.get("encrypted_order_id") or ""
-        if not enc or not has_baray():
-            return jsonify({"received": True, "ok": False}), 200
-        try:
-            order_id = _baray_decrypt(str(enc)).strip()
-        except Exception as e:
-            logger.error(f"[baray_webhook] decrypt: {e}")
-            return jsonify({"received": True, "ok": False, "reason": "decrypt"}), 200
-        matched = False
-        for dep_id, dep in list(smm_deps.items()):
-            if dep.get("status") != "pending":
-                continue
-            if str(dep.get("reference") or dep_id) == order_id or dep_id == order_id:
-                matched = True
-                _safe_confirm_deposit(dep_id, order_id, paid_amount=dep.get("amount"), source="baray_webhook")
-                break
-        if event_id:
-            _baray_seen_events.add(event_id)
-        return jsonify({"received": True, "ok": matched, "order_id": order_id}), 200
-    except Exception as e:
-        logger.error(f"[baray_webhook] {e}")
-        return jsonify({"received": False}), 200
 
 @flask_app.route("/webhook/jla", methods=["POST"])
 def jla_webhook():
