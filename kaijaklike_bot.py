@@ -5024,11 +5024,32 @@ def has_jla():
     link = _effective_jla_aba_data()
     return bool(link and ("link.payway.com.kh" in link or link.startswith("http")))
 
+def _safe_json(resp):
+    """Parse JSON without crashing on empty/HTML bodies."""
+    try:
+        if resp is None:
+            return {}
+        raw = (resp.text or "").strip()
+        if not raw:
+            return {}
+        if raw[0] not in "{[":
+            return {"_raw": raw[:300]}
+        return resp.json()
+    except Exception:
+        try:
+            return {"_raw": (resp.text or "")[:300]}
+        except Exception:
+            return {}
+
 def _jla_create(uid, amount, tran_id, webhook_url=""):
     global _last_jla_error
     aba_data = _effective_jla_aba_data()
     if not aba_data:
         _last_jla_error = "JLA ABA link មិនបានកំណត់ — Admin → 💳 JLA Payway"
+        logger.error(f"[jla_create] {_last_jla_error}")
+        return None
+    if "link.payway.com.kh" not in aba_data and "payway.com.kh" not in aba_data:
+        _last_jla_error = "ABA link មិនត្រឹមត្រូវ — ត្រូវ https://link.payway.com.kh/..."
         logger.error(f"[jla_create] {_last_jla_error}")
         return None
     try:
@@ -5040,18 +5061,31 @@ def _jla_create(uid, amount, tran_id, webhook_url=""):
         if base:
             body.setdefault("continue_url", f"{base}/health")
             body.setdefault("cancel_url", f"{base}/health")
-        logger.info(f"[jla_create] uid={uid} tran={tran_id} amount={amt}")
-        r = http.post(JLA_CREATE_URL, headers={"Content-Type": "application/json", "Accept": "application/json"}, json=body, timeout=25)
-        logger.info(f"[jla_create] HTTP {r.status_code}")
-        data = r.json() if r.content else {}
+        logger.info(f"[jla_create] uid={uid} tran={tran_id} amount={amt} link={aba_data[:40]}…")
+        r = http.post(
+            JLA_CREATE_URL,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            json=body,
+            timeout=25,
+        )
+        data = _safe_json(r)
+        logger.info(f"[jla_create] HTTP {r.status_code} body={str(data)[:180]}")
         if r.status_code != 200 or not data.get("success"):
-            _last_jla_error = f"HTTP {r.status_code}: {str(data)[:220]}"
+            detail = data.get("details") or data.get("error") or data.get("_raw") or data
+            _last_jla_error = f"HTTP {r.status_code}: {str(detail)[:220]}"
             logger.error(f"[jla_create] {_last_jla_error}")
             return None
         checkout = data.get("checkout_url") or ""
         if not checkout and data.get("tran_id"):
             checkout = f"{JLA_BASE_URL}/checkout/{data.get('tran_id')}"
-        return {"tran_id": data.get("tran_id") or tran_id, "payway_tran_id": data.get("payway_tran_id") or "", "checkout_url": checkout, "deeplink": data.get("deeplink") or "", "qr_string": (data.get("data") or {}).get("qr_string") or data.get("qr_string") or "", "raw": data}
+        return {
+            "tran_id": data.get("tran_id") or tran_id,
+            "payway_tran_id": data.get("payway_tran_id") or "",
+            "checkout_url": checkout,
+            "deeplink": data.get("deeplink") or "",
+            "qr_string": (data.get("data") or {}).get("qr_string") or data.get("qr_string") or "",
+            "raw": data,
+        }
     except Exception as e:
         _last_jla_error = str(e)
         logger.error(f"[jla_create] {e}")
@@ -5059,8 +5093,13 @@ def _jla_create(uid, amount, tran_id, webhook_url=""):
 
 def _jla_check(tran_id) -> bool:
     try:
-        r = http.post(JLA_CHECK_URL, headers={"Content-Type": "application/json", "Accept": "application/json"}, json={"tran_id": str(tran_id)}, timeout=15)
-        data = r.json() if r.content else {}
+        r = http.post(
+            JLA_CHECK_URL,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            json={"tran_id": str(tran_id)},
+            timeout=15,
+        )
+        data = _safe_json(r)
         st = str((data.get("status") or {}).get("message") or data.get("status") or "").lower()
         if "approv" in st or data.get("status") == "approved":
             return True
