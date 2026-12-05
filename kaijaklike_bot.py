@@ -426,6 +426,14 @@ JLA_ABA_DATA       = os.getenv("JLA_ABA_DATA", "")
 JLA_BASE_URL       = os.getenv("JLA_BASE_URL", "https://payway.jlastore.com").rstrip("/")
 JLA_CREATE_URL     = os.getenv("JLA_CREATE_URL", f"{JLA_BASE_URL}/api/create-tran")
 JLA_CHECK_URL      = os.getenv("JLA_CHECK_URL", f"{JLA_BASE_URL}/api/check-payment-status")
+# Cloudflare on payway.jlastore.com blocks bare python-requests UA → use browser-like headers
+JLA_HTTP_HEADERS = {
+    "Content-Type": "application/json",
+    "Accept": "application/json, text/plain, */*",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Origin": "https://payway.jlastore.com",
+    "Referer": "https://payway.jlastore.com/",
+}
 
 DEPOSIT_EXPIRE_SEC = int(os.getenv("DEPOSIT_EXPIRE_SEC", "600"))  # default 10 min poll window
 POLL_INTERVAL      = 8
@@ -5064,7 +5072,7 @@ def _jla_create(uid, amount, tran_id, webhook_url=""):
         logger.info(f"[jla_create] uid={uid} tran={tran_id} amount={amt} link={aba_data[:40]}…")
         r = http.post(
             JLA_CREATE_URL,
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers=dict(JLA_HTTP_HEADERS),
             json=body,
             timeout=25,
         )
@@ -5072,7 +5080,14 @@ def _jla_create(uid, amount, tran_id, webhook_url=""):
         logger.info(f"[jla_create] HTTP {r.status_code} body={str(data)[:180]}")
         if r.status_code != 200 or not data.get("success"):
             detail = data.get("details") or data.get("error") or data.get("_raw") or data
-            _last_jla_error = f"HTTP {r.status_code}: {str(detail)[:220]}"
+            raw_snip = str(detail)[:220]
+            if r.status_code == 403 or "Just a moment" in raw_snip or "cf-browser" in raw_snip.lower():
+                _last_jla_error = (
+                    "HTTP 403 Cloudflare block — Render IP ត្រូវ Bot Fight។ "
+                    "សាក deploy ឡើងវិញ / ទាក់ទង JLA support t.me/sothea_bioc"
+                )
+            else:
+                _last_jla_error = f"HTTP {r.status_code}: {raw_snip}"
             logger.error(f"[jla_create] {_last_jla_error}")
             return None
         checkout = data.get("checkout_url") or ""
@@ -5095,7 +5110,7 @@ def _jla_check(tran_id) -> bool:
     try:
         r = http.post(
             JLA_CHECK_URL,
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers=dict(JLA_HTTP_HEADERS),
             json={"tran_id": str(tran_id)},
             timeout=15,
         )
