@@ -456,6 +456,10 @@ JLA_HTTP_HEADERS = {
     "Origin": "https://payway.jlastore.com",
     "Referer": "https://payway.jlastore.com/",
 }
+# Optional shared secret for a self-hosted relay (e.g. tools/jla_relay.py in Termux) — sent as X-Relay-Token
+JLA_RELAY_TOKEN    = os.getenv("JLA_RELAY_TOKEN", "").strip()
+if JLA_RELAY_TOKEN:
+    JLA_HTTP_HEADERS["X-Relay-Token"] = JLA_RELAY_TOKEN
 
 DEPOSIT_EXPIRE_SEC = int(os.getenv("DEPOSIT_EXPIRE_SEC", "600"))  # default 10 min poll window
 POLL_INTERVAL      = 8
