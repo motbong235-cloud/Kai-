@@ -5081,11 +5081,21 @@ def _jla_create(uid, amount, tran_id, webhook_url=""):
         if r.status_code != 200 or not data.get("success"):
             detail = data.get("details") or data.get("error") or data.get("_raw") or data
             raw_snip = str(detail)[:220]
-            if r.status_code == 403 or "Just a moment" in raw_snip or "cf-browser" in raw_snip.lower():
+            _code = str(data.get("code") or "")
+            if _code == "PAYWAY_ACCESS_DENIED" or (r.status_code == 502 and data.get("upstream_status") == 403):
+                _last_jla_error = (
+                    "PAYWAY_ACCESS_DENIED — server JLA ត្រូវ ABA Payway បដិសេធ (upstream 403, retry មិនជួយ)។ "
+                    "ទាក់ទង JLA support t.me/sothea_bioc"
+                )
+            elif r.status_code == 403 and ("Just a moment" in raw_snip or "cf-browser" in raw_snip.lower()):
                 _last_jla_error = (
                     "HTTP 403 Cloudflare block — Render IP ត្រូវ Bot Fight។ "
                     "សាក deploy ឡើងវិញ / ទាក់ទង JLA support t.me/sothea_bioc"
                 )
+            elif r.status_code == 403:
+                _last_jla_error = "HTTP 403 — ABA link នេះត្រូវ Admin JLA ហាមឃាត់ (blocked link)។ ប្រើ link ផ្សេង ឬទាក់ទង JLA"
+            elif r.status_code in (502, 503, 504):
+                _last_jla_error = f"JLA/ABA មិនអាចទាក់ទងបាន (HTTP {r.status_code}) — {raw_snip[:140]}។ សាកម្ដងទៀតបន្តិចក្រោយ"
             else:
                 _last_jla_error = f"HTTP {r.status_code}: {raw_snip}"
             logger.error(f"[jla_create] {_last_jla_error}")
@@ -5106,7 +5116,9 @@ def _jla_create(uid, amount, tran_id, webhook_url=""):
         logger.error(f"[jla_create] {e}")
         return None
 
-def _jla_check(tran_id) -> bool:
+def _jla_check_detail(tran_id) -> dict:
+    """Read saved status from JLA (DB-backed, no ABA call). approved only when
+    status.message == "approved" or data.action == "approved" (status.code "00" alone ≠ paid)."""
     try:
         r = http.post(
             JLA_CHECK_URL,
@@ -5115,13 +5127,20 @@ def _jla_check(tran_id) -> bool:
             timeout=15,
         )
         data = _safe_json(r)
-        st = str((data.get("status") or {}).get("message") or data.get("status") or "").lower()
-        if "approv" in st or data.get("status") == "approved":
-            return True
-        return False
+        if not isinstance(data, dict):
+            return {"paid": False, "raw": data}
+        st = data.get("status")
+        msg = str(st.get("message") if isinstance(st, dict) else (st or "")).strip().lower()
+        action = str((data.get("data") or {}).get("action") if isinstance(data.get("data"), dict) else "").strip().lower()
+        paid = (msg == "approved") or (action == "approved")
+        return {"paid": paid, "amount": None, "raw": data, "http": r.status_code,
+                "retryable": data.get("retryable")}
     except Exception as e:
         logger.warning(f"[jla_check] {e}")
-        return False
+        return {"paid": False}
+
+def _jla_check(tran_id) -> bool:
+    return bool(_jla_check_detail(tran_id).get("paid"))
 
 def _effective_jla_webhook():
     render_url = (os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
@@ -13276,20 +13295,35 @@ def camrapid_webhook():
 
 @flask_app.route("/webhook/jla", methods=["POST"])
 def jla_webhook():
+    """JLA approval webhook. Never trusts the body alone: requires status=approved AND
+    re-verifies with /api/check-payment-status before crediting. Late approvals (JLA monitors
+    15 min) re-open a deposit the bot already marked 'expired'."""
     try:
         data = flask_request.get_json(silent=True) or {}
-        logger.info(f"[jla_webhook] {data}")
+        logger.info(f"[jla_webhook] {str(data)[:300]}")
         tran_id = str(data.get("tran_id") or "").strip()
         if not tran_id:
-            return jsonify({"received": True, "ok": False}), 200
+            return jsonify({"received": True, "ok": False, "reason": "no_tran_id"}), 200
+        if str(data.get("status") or "").lower() != "approved":
+            return jsonify({"received": True, "ok": False, "reason": "not_approved"}), 200
+        info = _jla_check_detail(tran_id)
+        if not info.get("paid"):
+            logger.warning(f"[jla_webhook] tran={tran_id} claims approved but JLA check says no — ignored")
+            return jsonify({"received": True, "ok": False, "reason": "unverified"}), 200
         matched = False
         for dep_id, dep in list(smm_deps.items()):
-            if dep.get("status") != "pending":
+            if str(dep.get("method") or "") != "jla":
                 continue
-            if str(dep.get("reference") or dep_id) == tran_id or dep_id == tran_id:
-                matched = True
+            if str(dep.get("reference") or dep_id) != tran_id and dep_id != tran_id:
+                continue
+            matched = True
+            with _pay_credit_lock:
+                if dep.get("status") == "expired":   # late confirmation
+                    dep["status"] = "pending"
+                    _save(SMM_DEP_FILE, smm_deps)
+            if dep.get("status") == "pending":
                 _safe_confirm_deposit(dep_id, tran_id, paid_amount=data.get("amount") or dep.get("amount"), source="jla_webhook")
-                break
+            break
         return jsonify({"received": True, "ok": matched}), 200
     except Exception as e:
         logger.error(f"[jla_webhook] {e}")
