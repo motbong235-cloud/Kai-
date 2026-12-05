@@ -426,6 +426,10 @@ JLA_ABA_DATA       = os.getenv("JLA_ABA_DATA", "")
 JLA_BASE_URL       = os.getenv("JLA_BASE_URL", "https://payway.jlastore.com").rstrip("/")
 JLA_CREATE_URL     = os.getenv("JLA_CREATE_URL", f"{JLA_BASE_URL}/api/create-tran")
 JLA_CHECK_URL      = os.getenv("JLA_CHECK_URL", f"{JLA_BASE_URL}/api/check-payment-status")
+# Optional outbound proxy for JLA calls only (e.g. http://user:pass@host:port) — use when Render's IP is blocked by JLA's Cloudflare
+JLA_PROXY          = os.getenv("JLA_PROXY", "").strip()
+def _jla_proxies():
+    return {"http": JLA_PROXY, "https": JLA_PROXY} if JLA_PROXY else None
 # Cloudflare on payway.jlastore.com blocks bare python-requests UA → use browser-like headers
 JLA_HTTP_HEADERS = {
     "Content-Type": "application/json",
@@ -5075,6 +5079,7 @@ def _jla_create(uid, amount, tran_id, webhook_url=""):
             headers=dict(JLA_HTTP_HEADERS),
             json=body,
             timeout=25,
+            proxies=_jla_proxies(),
         )
         data = _safe_json(r)
         logger.info(f"[jla_create] HTTP {r.status_code} body={str(data)[:180]}")
@@ -5125,6 +5130,7 @@ def _jla_check_detail(tran_id) -> dict:
             headers=dict(JLA_HTTP_HEADERS),
             json={"tran_id": str(tran_id)},
             timeout=15,
+            proxies=_jla_proxies(),
         )
         data = _safe_json(r)
         if not isinstance(data, dict):
