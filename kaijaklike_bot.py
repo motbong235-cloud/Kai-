@@ -1639,8 +1639,6 @@ def _spawn_clone(name, cfg):
         time.sleep(1.5)
     except Exception:
         pass
-    if cfg.get("suspended") or (cfg.get("rent_expires") and time.time() >= float(cfg.get("rent_expires"))):
-        raise ValueError(f"clone {name}: ការជួលផុតកំណត់/ផ្អាក — /rent_extend {name} ដើម្បីបន្ត")
     tok = (cfg.get("token") or "").strip()
     if not tok:
         raise ValueError(f"clone {name}: empty token")
@@ -1718,8 +1716,6 @@ def _clone_watchdog():
     while True:
         time.sleep(45)
         for name, cfg in list(clone_registry.items()):
-            if cfg.get("suspended"):
-                continue  # ជួលផុតកំណត់ — មិន restart
             if _clone_is_running(name):
                 _clone_fail_count[name] = 0  # healthy
                 continue
@@ -1774,95 +1770,6 @@ def _clone_watchdog():
             except Exception as e:
                 _clone_fail_count[name] = fails + 1
                 logger.error(f"Clone watchdog failed for {name}: {e}")
-
-
-# ═══════════════════════════════════════════════════════════════
-#  RENTAL — ជួល bot ប្រចាំខែ (master គ្រប់គ្រង · អ្នកជួលប្រើ token ខ្លួនឯង)
-#  cfg: rent_expires (epoch) · rent_price (USD/ខែ) · suspended · rent_warned (list)
-#  បិទស្វ័យប្រវត្តិពេលផុតកំណត់ · /rent_extend បើកវិញ + រំលឹក 3ថ្ងៃ/1ថ្ងៃ
-# ═══════════════════════════════════════════════════════════════
-RENT_DEFAULT_DAYS  = int(os.getenv("RENT_DEFAULT_DAYS", "30") or 30)
-RENT_DEFAULT_PRICE = float(os.getenv("RENT_DEFAULT_PRICE", "0") or 0)
-RENT_WARN_DAYS     = (3, 1)
-
-def _rent_expired(cfg):
-    exp = cfg.get("rent_expires")
-    return bool(exp) and time.time() >= float(exp)
-
-def _rent_left_txt(cfg):
-    exp = cfg.get("rent_expires")
-    if not exp:
-        return "∞ មិនកំណត់"
-    left = float(exp) - time.time()
-    d = time.strftime("%Y-%m-%d", time.localtime(float(exp)))
-    if left <= 0:
-        return f"❌ ផុតកំណត់ {d}"
-    return f"{int(left // 86400)} ថ្ងៃ (ដល់ {d})"
-
-def _tenant_notify(cfg, text):
-    """ផ្ញើសារតាម bot របស់អ្នកជួលផ្ទាល់ (token ខ្លួនឯង) ទៅ admin របស់គេ"""
-    try:
-        import telebot as _tb
-        _tb.TeleBot(cfg.get("token", ""), parse_mode="HTML").send_message(int(cfg.get("admin_id")), text)
-    except Exception as e:
-        logger.warning(f"[rent] tenant notify failed: {e}")
-
-def _rent_extend(name, months=1):
-    cfg = clone_registry.get(name)
-    if not cfg:
-        raise KeyError(name)
-    now = time.time()
-    base = max(now, float(cfg.get("rent_expires") or 0))
-    cfg["rent_expires"] = base + months * RENT_DEFAULT_DAYS * 86400
-    cfg["rent_warned"] = []
-    was_susp = bool(cfg.pop("suspended", False))
-    _save(CLONES_REGISTRY, clone_registry)
-    if was_susp or not _clone_is_running(name):
-        _spawn_clone(name, cfg)
-    return cfg
-
-def _rent_suspend(name, cfg, reason="expired"):
-    cfg["suspended"] = True
-    _save(CLONES_REGISTRY, clone_registry)
-    try:
-        _stop_clone(name)
-    except Exception:
-        pass
-    _tenant_notify(cfg, "⛔ <b>Bot ត្រូវបានផ្អាក</b> — ការជួលផុតកំណត់។\nសូមទាក់ទងម្ចាស់ដើម្បីបន្តការជួល។ ទិន្នន័យរបស់អ្នកនៅរក្សាទុក។")
-    try:
-        bot.send_message(ADMIN_ID, f"⛔ Rent {reason}: bot <b>{name}</b> ត្រូវបានផ្អាក។ /rent_extend {name} 1 ដើម្បីបន្ត", parse_mode="HTML")
-    except Exception:
-        pass
-
-def _rent_loop():
-    while True:
-        time.sleep(600)
-        try:
-            for name, cfg in list(clone_registry.items()):
-                exp = cfg.get("rent_expires")
-                if not exp:
-                    continue
-                if _rent_expired(cfg):
-                    if not cfg.get("suspended"):
-                        _rent_suspend(name, cfg)
-                    continue
-                left_d = (float(exp) - time.time()) / 86400
-                warned = cfg.setdefault("rent_warned", [])
-                for w in RENT_WARN_DAYS:
-                    if left_d <= w and w not in warned:
-                        warned.append(w)
-                        _save(CLONES_REGISTRY, clone_registry)
-                        price = cfg.get("rent_price")
-                        _tenant_notify(cfg, f"⏰ <b>ការជួល bot ជិតផុតកំណត់</b> — នៅសល់ {_rent_left_txt(cfg)}"
-                                            + (f"\nតម្លៃបន្ត: <b>${float(price):.2f}</b>/ខែ" if price else "")
-                                            + "\nសូមទាក់ទងម្ចាស់ដើម្បីបន្ត។")
-                        try:
-                            bot.send_message(ADMIN_ID, f"⏰ {name}: នៅសល់ {_rent_left_txt(cfg)}", parse_mode="HTML")
-                        except Exception:
-                            pass
-                        break
-        except Exception as e:
-            logger.error(f"[rent] loop: {e}")
 
 
 def _make_session():
@@ -9396,9 +9303,6 @@ def cb_newbot_confirm_yes(call):
         "khpay_key": step.get("khpay_key", ""),
         "khpay_merchant": step.get("khpay_merchant", ""),
         "rielpay_key": step.get("rielpay_key", ""),
-        "rent_expires": time.time() + RENT_DEFAULT_DAYS * 86400,
-        "rent_price": RENT_DEFAULT_PRICE or None,
-        "rent_warned": [],
     }
     clone_registry[name] = cfg
     _save(CLONES_REGISTRY, clone_registry)
@@ -10864,41 +10768,6 @@ def handle_msg(message):
                     f"✅ -${ded:.2f} → <code>{target}</code>\n💳 Balance: <b>${bal(int(target)):.2f}</b>",
                     parse_mode="HTML", reply_markup=admin_kb())
             except: bot.send_message(uid, "❌ Format ខុស")
-            return
-
-        # ── RENTAL: /rent · /rent_extend <name> [ខែ] · /rent_price <name> <usd> · /rent_stop <name> ──
-        if IS_MASTER and (text == "/rent" or text.startswith("/rent_")):
-            parts = text.split()
-            cmd = parts[0]
-            try:
-                if cmd == "/rent":
-                    if not clone_registry:
-                        bot.send_message(uid, "មិនទាន់មាន bot ជួលទេ។ /newbot ដើម្បីបង្កើត។"); return
-                    lines = ["📅 <b>Bot ជួលទាំងអស់</b>\n"]
-                    for n, c in clone_registry.items():
-                        st = "⛔" if c.get("suspended") else ("🟢" if _clone_is_running(n) else "🟡")
-                        pr = f" · ${float(c['rent_price']):.2f}/ខែ" if c.get("rent_price") else ""
-                        lines.append(f"{st} <b>{n}</b> — {_rent_left_txt(c)}{pr}")
-                    lines.append("\n/rent_extend ឈ្មោះ [ខែ] · /rent_price ឈ្មោះ USD · /rent_stop ឈ្មោះ")
-                    bot.send_message(uid, "\n".join(lines), parse_mode="HTML"); return
-                if cmd == "/rent_extend" and len(parts) >= 2:
-                    months = int(parts[2]) if len(parts) > 2 else 1
-                    if not (1 <= months <= 24): raise ValueError("ខែ 1–24")
-                    c = _rent_extend(parts[1], months)
-                    _tenant_notify(c, f"✅ <b>បន្តការជួលជោគជ័យ</b> +{months} ខែ — {_rent_left_txt(c)}")
-                    bot.send_message(uid, f"✅ {parts[1]}: +{months} ខែ → {_rent_left_txt(c)}"); return
-                if cmd == "/rent_price" and len(parts) == 3:
-                    c = clone_registry[parts[1]]
-                    c["rent_price"] = round(float(parts[2]), 2)
-                    _save(CLONES_REGISTRY, clone_registry)
-                    bot.send_message(uid, f"✅ {parts[1]}: ${c['rent_price']:.2f}/ខែ"); return
-                if cmd == "/rent_stop" and len(parts) == 2:
-                    _rent_suspend(parts[1], clone_registry[parts[1]], reason="stopped by admin"); return
-                bot.send_message(uid, "ប្រើ: /rent · /rent_extend ឈ្មោះ [ខែ] · /rent_price ឈ្មោះ USD · /rent_stop ឈ្មោះ")
-            except KeyError as e:
-                bot.send_message(uid, f"❌ រកមិនឃើញ bot: {e}")
-            except Exception as e:
-                bot.send_message(uid, f"❌ {e}")
             return
 
         # ── /newbot — បង្កើត Bot ថ្មីដោយផ្ទាល់ខាងក្នុង Telegram (តែ master bot) ──
@@ -14208,6 +14077,5 @@ if __name__ == "__main__":
             except Exception as _e:
                 logger.error(f"Autostart clone '{_cln_name}' failed: {_e}")
         threading.Thread(target=_clone_watchdog, daemon=True).start()
-        threading.Thread(target=_rent_loop, daemon=True).start()
     _log_payment_startup()
     _bot_polling_with_retry()
