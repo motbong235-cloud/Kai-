@@ -26,16 +26,20 @@ _API = "/api/payment-gateway/v1/payments"
 last_error = ""
 
 
+# Admin-set values (from the bot UI) override env. Keys: merchant_id, api_key, base_url
+runtime = {}
+
+
 def merchant_id():
-    return (os.getenv("PAYWAY_MERCHANT_ID") or "").strip()
+    return (runtime.get("merchant_id") or os.getenv("PAYWAY_MERCHANT_ID") or "").strip()
 
 
 def api_key():
-    return (os.getenv("PAYWAY_API_KEY") or "").strip()
+    return (runtime.get("api_key") or os.getenv("PAYWAY_API_KEY") or "").strip()
 
 
 def base_url():
-    return (os.getenv("PAYWAY_BASE_URL") or SANDBOX_BASE).strip().rstrip("/")
+    return (runtime.get("base_url") or os.getenv("PAYWAY_BASE_URL") or SANDBOX_BASE).strip().rstrip("/")
 
 
 def is_sandbox():

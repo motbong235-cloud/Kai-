@@ -536,6 +536,7 @@ SUB_ADMIN_FILE  = _dpath("smm_sub_admins.json")
 SUPPORT_CFG_FILE= _dpath("smm_support.json")
 CAMRAPID_CFG_FILE= _dpath("smm_camrapid.json")
 ABA_CFG_FILE    = _dpath("smm_aba.json")
+PAYWAY_CFG_FILE = _dpath("smm_payway.json")
 KHPAY_CFG_FILE  = _dpath("smm_khpay.json")
 RIELPAY_CFG_FILE = _dpath("smm_rielpay.json")
 JLA_CFG_FILE     = _dpath("smm_jla.json")  # {aba_data: "https://link.payway.com.kh/..."}
@@ -1448,6 +1449,9 @@ try:
 except Exception as _pw_e:  # keep bot alive if module missing
     _pw = None
     logger.warning(f"[payway] module not loaded: {_pw_e}")
+payway_cfg = _load(PAYWAY_CFG_FILE, {"merchant_id": "", "api_key": "", "base_url": ""})
+if _pw:
+    _pw.runtime.update({k: v for k, v in payway_cfg.items() if v})
 
 def payway_usable_for(uid):
     """Official ABA PayWay. Sandbox base URL = fake payments, so only ADMIN may use it."""
@@ -6796,6 +6800,7 @@ def admin_settings_kb():
            KeyboardButton("💠 KHPAY Key", color="progress"))
     kb.row(KeyboardButton("💳 JLA Payway (ABA link)", color="active"),
            KeyboardButton("🔑 RielPay API (ABA)", color="progress"))
+    kb.row(KeyboardButton("🏦 ABA PayWay Official", color="active"))
     kb.row(KeyboardButton("🔀 វិធីទូទាត់", color="progress"))
     kb.row(KeyboardButton("⏳ QR Cooldown", color="progress"))
     if IS_MASTER:
@@ -10065,6 +10070,65 @@ def cb_set_aba(call):
             parse_mode="HTML", reply_markup=admin_kb())
 
 
+def _payway_mask(v):
+    v = v or ""
+    return (v[:4] + "..." + v[-3:]) if len(v) > 10 else (("*" * len(v)) if v else "(មិនទាន់កំណត់)")
+
+def _payway_menu(uid):
+    mid = _pw.merchant_id() if _pw else ""
+    key = _pw.api_key() if _pw else ""
+    base = _pw.base_url() if _pw else ""
+    sand = bool(_pw and _pw.is_sandbox())
+    kb = InlineKeyboardMarkup()
+    kb.add(InlineKeyboardButton("🏪 ប្តូរ Merchant ID", callback_data="set_pw:mid", color="progress"))
+    kb.add(InlineKeyboardButton("🔑 ប្តូរ API Key (Public Key)", callback_data="set_pw:key", color="progress"))
+    kb.add(InlineKeyboardButton("🌐 ប្តូរ Base URL (Sandbox/Production)", callback_data="set_pw:url", color="progress"))
+    kb.add(InlineKeyboardButton("🧪 Test Generate QR ($0.10)", callback_data="set_pw:test", color="active"))
+    kb.add(InlineKeyboardButton("♻️ Reset (ប្រើ env)", callback_data="set_pw:reset", color="danger"))
+    bot.send_message(uid,
+        "🏦 <b>ABA PayWay Official (QR API)</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"🏪 Merchant ID: <code>{mid or '(មិនទាន់កំណត់)'}</code>\n"
+        f"🔑 API Key: <code>{_payway_mask(key)}</code>\n"
+        f"🌐 Base URL: <code>{base}</code>\n"
+        f"🧪 Mode: <b>{'SANDBOX (Admin តែម្នាក់ប្រើបាន)' if sand else 'PRODUCTION (User ទាំងអស់)'}</b>\n"
+        f"Source: {'📁 runtime' if any(payway_cfg.values()) else '⚙️ env'}\n━━━━━━━━━━━━━━━━━━\n"
+        "📌 យកពីឯកសារ ABA: Merchant Id + <b>Public Key</b> (មិនមែន RSA ទេ)។\n"
+        "ពេលបញ្ចូលរួច Bot លុបសាររបស់អ្នកដែលមាន Key ដោយស្វ័យប្រវត្តិ។",
+        parse_mode="HTML", reply_markup=kb)
+
+@bot.callback_query_handler(func=lambda c: c.data.startswith("set_pw:"))
+def cb_set_pw(call):
+    uid = call.message.chat.id
+    if uid != ADMIN_ID:
+        bot.answer_callback_query(call.id, "🚫"); return
+    action = call.data.split(":")[1]
+    bot.answer_callback_query(call.id)
+    prompts = {
+        "mid": ("set_pw_mid", "🏪 <b>ផ្ញើ Merchant ID</b> (ឧ. 8 តួ ពី ABA)"),
+        "key": ("set_pw_key", "🔑 <b>ផ្ញើ API Key (Public Key)</b> ពី ABA"),
+        "url": ("set_pw_url", "🌐 <b>ផ្ញើ Base URL</b>\nSandbox: <code>https://checkout-sandbox.payway.com.kh</code>\nProduction: URL ដែល ABA ផ្តល់ឲ្យ"),
+    }
+    if action in prompts:
+        waiting[uid] = prompts[action][0]
+        bot.send_message(uid, prompts[action][1] + "\nឬ <code>-</code> ដើម្បីលុប", parse_mode="HTML", reply_markup=cancel_kb())
+    elif action == "reset":
+        payway_cfg.update({"merchant_id": "", "api_key": "", "base_url": ""})
+        _save(PAYWAY_CFG_FILE, payway_cfg)
+        if _pw: _pw.runtime.clear()
+        bot.send_message(uid, "✅ Reset ហើយ — ប្រើ env ជំនួស។")
+    elif action == "test":
+        if not (_pw and _pw.is_ready()):
+            bot.send_message(uid, "❌ មិនទាន់កំណត់ Merchant ID / API Key"); return
+        bot.send_message(uid, "⏳ កំពុង Test Generate QR ($0.10)...")
+        d = _pw.create_qr(uid, 0.10)
+        if d:
+            bot.send_message(uid, "✅ <b>PayWay Generate QR ជោគជ័យ</b> (hash/credentials ត្រឹមត្រូវ)\n"
+                                  f"🆔 <code>{d['tran_id']}</code>", parse_mode="HTML")
+        else:
+            bot.send_message(uid, "❌ <b>PayWay Test បរាជ័យ</b>\n<code>%s</code>" % _tg_escape(_pw.last_error, 400),
+                             parse_mode="HTML")
+
+
 @bot.callback_query_handler(func=lambda c: c.data.startswith("set_khpay:"))
 def cb_set_khpay(call):
     uid = call.message.chat.id
@@ -12279,6 +12343,11 @@ def handle_msg(message):
                 f"Source: {wh_src}",
                 parse_mode="HTML", reply_markup=kb2); return
 
+        if text == "🏦 ABA PayWay Official":
+            if uid != ADMIN_ID:
+                bot.send_message(uid, "🚫 Master Admin only!", reply_markup=sub_admin_kb()); return
+            _payway_menu(uid); return
+
         if text == "💳 ABA PayWay Key":
             if uid != ADMIN_ID:
                 bot.send_message(uid, "🚫 Master Admin only!", reply_markup=sub_admin_kb()); return
@@ -12528,6 +12597,27 @@ def handle_msg(message):
                     parse_mode="HTML",
                     reply_markup=admin_settings_kb(),
                 )
+            return
+
+        if step in ("set_pw_mid", "set_pw_key", "set_pw_url"):
+            waiting.pop(uid, None)
+            field = {"set_pw_mid": "merchant_id", "set_pw_key": "api_key", "set_pw_url": "base_url"}[step]
+            v = text.strip()
+            try: bot.delete_message(uid, message.message_id)   # remove secret from chat
+            except Exception: pass
+            if v == "-":
+                v = ""
+            elif field == "base_url" and not v.startswith("https://"):
+                bot.send_message(uid, "❌ Base URL ត្រូវចាប់ផ្តើមដោយ https://", reply_markup=admin_kb()); return
+            elif field != "base_url" and len(v) < 4:
+                bot.send_message(uid, "❌ ខ្លីពេក", reply_markup=admin_kb()); return
+            payway_cfg[field] = v
+            _save(PAYWAY_CFG_FILE, payway_cfg)
+            if _pw:
+                if v: _pw.runtime[field] = v
+                else: _pw.runtime.pop(field, None)
+            bot.send_message(uid, "✅ រក្សាទុកហើយ", reply_markup=admin_kb())
+            _payway_menu(uid)
             return
 
         if step == "set_aba_key":
