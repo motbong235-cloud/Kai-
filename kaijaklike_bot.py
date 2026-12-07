@@ -1443,6 +1443,20 @@ def has_rielpay():
 def has_khpay():
     return bool(_effective_khpay_key())
 
+try:
+    import payway_official as _pw
+except Exception as _pw_e:  # keep bot alive if module missing
+    _pw = None
+    logger.warning(f"[payway] module not loaded: {_pw_e}")
+
+def payway_usable_for(uid):
+    """Official ABA PayWay. Sandbox base URL = fake payments, so only ADMIN may use it."""
+    if not (_pw and _pw.is_ready()):
+        return False
+    if _pw.is_sandbox():
+        return str(uid) == str(ADMIN_ID)
+    return True
+
 def _log_payment_startup():
     """Log + (clone) ជូនដំណឹង Admin ពី payment config ពេល start — ជួយ debug QR មិនចេញ"""
     try:
@@ -1482,7 +1496,7 @@ def _log_payment_startup():
 
 
 
-PAY_METHOD_LABELS = {"jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay"}  # rielpay = user-facing ABA
+PAY_METHOD_LABELS = {"jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay", "payway": "🏦 ABA PayWay (Official)"}  # rielpay = user-facing ABA
 
 def is_pay_method_enabled(method):
     """True បើ admin មិនទាន់បិទវិធីទូទាត់នេះទេ។
@@ -1506,6 +1520,8 @@ def _paytoggle_status_lines():
             configured = has_aba_payway()
         elif method == "rielpay":
             configured = has_rielpay()
+        elif method == "payway":
+            configured = bool(_pw and _pw.is_ready())
         else:
             configured = has_khpay()
         on = is_pay_method_enabled(method)
@@ -5474,6 +5490,7 @@ def _safe_confirm_deposit(dep_id, reference, paid_amount=None, source="poll", ad
             method_label = {
                 "aba": "ABA PayWay",
                 "khpay": "KHPAY",
+                "payway": "ABA PayWay",
                 "camrapid": "CamRapidPay KHQR",
                 "manual": "ដាក់ប្រាក់",
             }.get((dep.get("method") or "").lower(), "ដាក់ប្រាក់")
@@ -5498,6 +5515,8 @@ def _watch_deposit(uid, uid_str, dep_id, amount, reference, checker=None, detail
             detail_checker = _aba_check_detail
         elif checker is _khpay_check:
             detail_checker = _khpay_check_detail
+        elif _pw and checker is _pw.check:
+            detail_checker = _pw.check_detail
         elif checker is _rielpay_check:
             detail_checker = None  # bool checker is enough
         elif checker is None or checker is _camrapid_check:
@@ -5615,6 +5634,13 @@ def _send_deposit_qr(uid, amount, promo_code=None, label="💸 ដាក់ល�
         return
     if method == "khpay":
         _send_deposit_qr_khpay(uid, amount, promo_code_name=promo_code_name, bonus=bonus,
+                                promo_bonus=promo_bonus, auto_bonus=auto_bonus)
+        return
+    if method == "payway":
+        if not payway_usable_for(uid):
+            bot.send_message(uid, "⚠️ វិធីទូទាត់នេះមិនទាន់អាចប្រើបានទេ។")
+            return
+        _send_deposit_qr_payway(uid, amount, promo_code_name=promo_code_name, bonus=bonus,
                                 promo_bonus=promo_bonus, auto_bonus=auto_bonus)
         return
     if method == "manual":
@@ -6335,6 +6361,66 @@ def _send_deposit_qr_khpay(uid, amount, promo_code_name=None, bonus=0.0, promo_b
                      kwargs={"checker": _khpay_check}, daemon=True).start()
 
 
+def _send_deposit_qr_payway(uid, amount, promo_code_name=None, bonus=0.0, promo_bonus=0.0, auto_bonus=0.0):
+    """Official ABA PayWay QR API (payway_official.py) → KHQR image + OPEN ABA button + poll."""
+    uid_str = str(uid)
+    data = _pw.create_qr(uid, amount) if _pw else None
+    if not data:
+        bot.send_message(uid, "⚠️ <b>មានបញ្ហា Generate QR (ABA PayWay)!</b>\nសូមព្យាយាមម្តងទៀត ឬ ទាក់ទង Admin", parse_mode="HTML")
+        try:
+            pnotify(f"⚠️ <b>ABA PayWay (official) បរាជ័យ</b>\n👤 <code>{uid_str}</code> — ${amount:.2f}\n"
+                    f"🔎 <code>{_tg_escape(getattr(_pw, 'last_error', ''), 400)}</code>")
+        except Exception: pass
+        return
+    reference = data["tran_id"]
+    dep_id = f"dep_{uid}_{int(time.time())}"
+    smm_deps[dep_id] = {
+        "uid": uid_str, "amount": amount, "status": "pending",
+        "bonus": bonus, "promo_bonus": promo_bonus, "auto_bonus": auto_bonus,
+        "promo": promo_code_name or "", "reference": reference,
+        "payment_url": "", "method": "payway", "created_ts": time.time(),
+    }
+    _save(SMM_DEP_FILE, smm_deps)
+    sandbox_note = "\n🧪 <b>SANDBOX (test only)</b>" if _pw.is_sandbox() else ""
+    caption = (
+        f"🏦 <b>ដាក់លុយ — ABA PayWay</b>{sandbox_note}\n━━━━━━━━━━━━━━━━━━\n"
+        f"💰 ចំនួន: <b>${amount:.2f}</b>\n🆔 Txn: <code>{reference}</code>\n"
+        f"📱 ស្កេន QR ឬ ចុច OPEN ABA Mobile\n"
+        f"✅ បន្ទាប់ពីបង់រួច Bot នឹងបញ្ចូល Balance ស្វ័យប្រវត្តិ"
+    )
+    kb_pay = None
+    try:
+        link = _aba_mobile_https_link(data["deeplink"] or data["qr_string"])
+        if link:
+            kb_pay = InlineKeyboardMarkup()
+            kb_pay.add(InlineKeyboardButton("🏦 OPEN ABA Mobile", url=link, color="active"))
+    except Exception as e:
+        logger.debug(f"[payway] deeplink: {e}")
+    sent = False
+    try:
+        img = data["qr_image"]
+        if isinstance(img, str) and img.startswith("data:image"):
+            bot.send_photo(uid, base64.b64decode(img.split(",", 1)[-1]), caption=caption,
+                           parse_mode="HTML", reply_markup=kb_pay)
+            sent = True
+    except Exception as e:
+        logger.warning(f"[payway] photo: {e}")
+    if not sent and data["qr_string"]:
+        try:
+            buf = io.BytesIO(); qrcode.make(data["qr_string"]).save(buf, format="PNG"); buf.seek(0)
+            bot.send_photo(uid, buf, caption=caption, parse_mode="HTML", reply_markup=kb_pay)
+            sent = True
+        except Exception as e:
+            logger.warning(f"[payway] qrcode: {e}")
+    if not sent:
+        bot.send_message(uid, caption, parse_mode="HTML", reply_markup=kb_pay)
+    try:
+        pnotify(f"🆕 <b>QR ABA PayWay</b>\n👤 <code>{uid_str}</code>\n💵 ${amount:.2f}\n🔖 <code>{reference}</code>")
+    except Exception: pass
+    threading.Thread(target=_watch_deposit, args=(uid, uid_str, dep_id, amount, reference),
+                     kwargs={"checker": _pw.check}, daemon=True).start()
+
+
 def _get_dep_promo(uid):
     step = waiting.get(uid)
     if isinstance(step, dict):
@@ -6352,6 +6438,7 @@ def _process_deposit(uid, uid_str, amount, promo_code=None, method=None):
     khpay_ok    = has_khpay() and is_pay_method_enabled("khpay")
     rielpay_ok  = has_rielpay() and is_pay_method_enabled("rielpay")
     jla_ok      = has_jla() and is_pay_method_enabled("jla")
+    payway_ok   = payway_usable_for(uid) and is_pay_method_enabled("payway")
     # Clone កំណត់ pay_method តែមួយ → ចូលចិត្ត method នោះ ប៉ុន្តែបើមិន ready រក fallback
     _pref = (os.getenv("PAY_METHOD") or "auto").strip().lower()
     if _pref == "khpay":
@@ -6377,6 +6464,7 @@ def _process_deposit(uid, uid_str, amount, promo_code=None, method=None):
         if aba_ok:      available.append(("aba", "💳 ABA PayWay · Auto QR", "primary"))
         if khpay_ok:    available.append(("khpay", "💠 KHPAY · Auto QR", "progress"))
         if rielpay_ok:  available.append(("rielpay", "💳 ABA PayWay · Auto QR", "primary"))
+        if payway_ok:   available.append(("payway", "🏦 ABA PayWay Official · KHQR", "active"))
         try:
             if manual_qr_cfg.get("enabled") and (manual_qr_cfg.get("photo_id") or manual_qr_cfg.get("photo_path")):
                 available.append(("manual", "🖼 Manual QR · ផ្ញើភស្តុតាង", "progress"))
@@ -13760,7 +13848,9 @@ def _resume_pending_deposits():
                 continue
             method = (dep.get("method") or "").lower()
             checker = None
-            if method in ("khpay", "khp"):
+            if method == "payway" and _pw:
+                checker = _pw.check
+            elif method in ("khpay", "khp"):
                 checker = _khpay_check
             elif method in ("aba", "abapay", "aba_payway"):
                 checker = _aba_check
