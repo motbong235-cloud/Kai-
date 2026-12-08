@@ -1873,19 +1873,12 @@ STRINGS = {
     },
     "en": {
         "welcome": (
-            "✨ <b>Kaijaklike</b>
-"
-            "━━━━━━━━━━━━━━━━━━
-"
-            "⚡ TikTok · Likes · Views · Followers
-"
-            "💙 Fast · Auto · Fair price
-
-"
-            "💳 Balance: <b>${:.2f}</b>
-"
-            "━━━━━━━━━━━━━━━━━━
-"
+            "✨ <b>Kaijaklike</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "⚡ TikTok · Likes · Views · Followers\n"
+            "💙 Fast · Auto · Fair price\n\n"
+            "💳 Balance: <b>${:.2f}</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
             "Tap a button below to get started"
         ),
         "select_lang":   "Which language would you like to use?",
