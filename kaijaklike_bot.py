@@ -1832,11 +1832,13 @@ def _http_reset():
 STRINGS = {
     "kh": {
         "welcome": (
-            "សួស្តី 👋\n\n"
-            "ស្វាគមន៍មកកាន់ <b>Kaijaklike</b>\n"
-            "យើងជួយបង្កើន Views, Likes និង Followers ដល់ TikTok និង Social ផ្សេងៗរបស់អ្នក។\n\n"
-            "សមតុល្យឥឡូវនេះ៖ <b>${:.2f}</b>\n\n"
-            "ចុចប៊ូតុងខាងក្រោមដើម្បីបញ្ជាទិញ បញ្ចូលលុយ ឬមើលប្រវត្តិ។"
+            "✨ <b>Kaijaklike</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "⚡ TikTok Khmer · Likes · Views · Followers\n"
+            "💙 លឿន · Auto · តម្លៃសមរម្យ\n\n"
+            "💳 Balance: <b>${:.2f}</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "ចុចប៊ូតុងខាងក្រោមដើម្បីចាប់ផ្ដើម"
         ),
         "select_lang":   "ជ្រើសរើសភាសាដែលអ្នកចង់ប្រើ៖",
         "lang_set":      "ប្តូរភាសារួចហើយ ✅",
@@ -1871,10 +1873,20 @@ STRINGS = {
     },
     "en": {
         "welcome": (
-            "Hi there 👋\n\n"
-            "Welcome to <b>Kaijaklike</b>. We help grow your Views, Likes and Followers on TikTok and other platforms.\n\n"
-            "Your balance: <b>${:.2f}</b>\n\n"
-            "Use the buttons below to place an order, top up, or check your history."
+            "✨ <b>Kaijaklike</b>
+"
+            "━━━━━━━━━━━━━━━━━━
+"
+            "⚡ TikTok · Likes · Views · Followers
+"
+            "💙 Fast · Auto · Fair price
+
+"
+            "💳 Balance: <b>${:.2f}</b>
+"
+            "━━━━━━━━━━━━━━━━━━
+"
+            "Tap a button below to get started"
         ),
         "select_lang":   "Which language would you like to use?",
         "lang_set":      "Language updated ✅",
