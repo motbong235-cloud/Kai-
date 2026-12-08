@@ -6673,30 +6673,30 @@ def cb_paytoggle(call):
 admin_user_mode = set()
 
 def main_kb(uid=None):
-    """User menu — ទម្រង់ចាស់ដើម (Account/TopUp → Order full-width → History/Track → Support)."""
+    """User menu — style ដូច LazR SMM (emoji · text + color)."""
     lang = get_lang(uid) if uid else "kh"
     kb = ReplyKeyboardMarkup(resize_keyboard=True)
     e = EMOJI_MAP
     if lang == "en":
-        kb.row(KeyboardButton("👤 My Account", emoji_id=e.get("👤") or None, color="active"),
-               KeyboardButton("💸 Top Up", emoji_id=e.get("💸") or e.get("💰"), color="progress"))
-        kb.row(KeyboardButton("🛒 Order Service", emoji_id=e.get("🛒"), color="active"))
-        kb.row(KeyboardButton("📋 Order History", emoji_id=e.get("📋"), color="active"),
-               KeyboardButton("🔍 Track Order", emoji_id=e.get("🔍"), color="active"))
-        kb.row(KeyboardButton("💬 Support", emoji_id=e.get("💬"), color="active"),
-               KeyboardButton("💡 How to Use", emoji_id=e.get("💡"), color="progress"))
+        kb.row(KeyboardButton("👤 · My Account", emoji_id=e.get("👤") or None, color="active"),
+               KeyboardButton("💸 · Top Up", emoji_id=e.get("💸") or e.get("💰"), color="progress"))
+        kb.row(KeyboardButton("🛒 · Order Service", emoji_id=e.get("🛒"), color="active"))
+        kb.row(KeyboardButton("📋 · Order History", emoji_id=e.get("📋"), color="active"),
+               KeyboardButton("🔍 · Track Order", emoji_id=e.get("🔍"), color="active"))
+        kb.row(KeyboardButton("💬 · Support", emoji_id=e.get("💬"), color="active"),
+               KeyboardButton("💡 · How to Use", emoji_id=e.get("💡"), color="progress"))
         if IS_MASTER:
-            kb.row(KeyboardButton("🎁 Invite Friends", emoji_id=e.get("🎁") or None, color="progress"))
+            kb.row(KeyboardButton("🎁 · Invite Friends", emoji_id=e.get("🎁") or None, color="progress"))
     else:
-        kb.row(KeyboardButton("👤 គណនី", emoji_id=e.get("👤") or None, color="active"),
-               KeyboardButton("💸 បញ្ចូលលុយ", emoji_id=e.get("💸") or e.get("💰"), color="progress"))
-        kb.row(KeyboardButton("🛒 បញ្ជាទិញសេវា", emoji_id=e.get("🛒"), color="active"))
-        kb.row(KeyboardButton("📋 ប្រវត្តិការបញ្ជាទិញ", emoji_id=e.get("📋"), color="active"),
-               KeyboardButton("🔍 តាមដានការបញ្ជាទិញ", emoji_id=e.get("🔍"), color="active"))
-        kb.row(KeyboardButton("💬 ជំនួយ", emoji_id=e.get("💬"), color="active"),
-               KeyboardButton("💡 របៀបប្រើប្រាស់", emoji_id=e.get("💡"), color="progress"))
+        kb.row(KeyboardButton("👤 · គណនី", emoji_id=e.get("👤") or None, color="active"),
+               KeyboardButton("💸 · បញ្ចូលលុយ", emoji_id=e.get("💸") or e.get("💰"), color="progress"))
+        kb.row(KeyboardButton("🛒 · បញ្ជាទិញសេវា", emoji_id=e.get("🛒"), color="active"))
+        kb.row(KeyboardButton("📋 · ប្រវត្តិការបញ្ជាទិញ", emoji_id=e.get("📋"), color="active"),
+               KeyboardButton("🔍 · តាមដានការបញ្ជាទិញ", emoji_id=e.get("🔍"), color="active"))
+        kb.row(KeyboardButton("💬 · ជំនួយ", emoji_id=e.get("💬"), color="active"),
+               KeyboardButton("💡 · របៀបប្រើប្រាស់", emoji_id=e.get("💡"), color="progress"))
         if IS_MASTER:
-            kb.row(KeyboardButton("🎁 ណែនាំមិត្ត", emoji_id=e.get("🎁") or None, color="progress"))
+            kb.row(KeyboardButton("🎁 · ណែនាំមិត្ត", emoji_id=e.get("🎁") or None, color="progress"))
     if uid is not None and uid == ADMIN_ID and uid in admin_user_mode:
         kb.row(KeyboardButton("🛠 ត្រឡប់ទៅ Admin", color="active"))
     try:
@@ -13222,7 +13222,7 @@ def handle_msg(message):
 
 
     # ── Main menu buttons ──
-    if text in ("📊 SMM Services", "🛒 បញ្ជាទិញសេវា", "បញ្ជាទិញសេវា", "🛒 បញ្ជាទិញ", "បញ្ជាទិញ", "🛒 Order Service", "Order Service", "🛒 Order", "Order"):
+    if text in ("📊 SMM Services", "🛒 បញ្ជាទិញសេវា", "🛒 · បញ្ជាទិញសេវា", "· បញ្ជាទិញសេវា", "បញ្ជាទិញសេវា", "🛒 បញ្ជាទិញ", "បញ្ជាទិញ", "🛒 Order Service", "🛒 · Order Service", "· Order Service", "Order Service", "🛒 Order", "Order"):
         if not smm_services:
             bot.send_message(uid,
                 "❌ គ្មាន SMM Service ទេ\n(Admin ចូល ⚙️ កំណត់ SMM API ដើម្បី import)",
@@ -13232,7 +13232,7 @@ def handle_msg(message):
             parse_mode="HTML", reply_markup=smm_cat_kb()); return
 
     # ── ណែនាំមិត្ត (master bot only) ──
-    if text in ("🎁 ណែនាំមិត្ត", "ណែនាំមិត្ត", "🎁 Invite Friends", "Invite Friends"):
+    if text in ("🎁 ណែនាំមិត្ត", "🎁 · ណែនាំមិត្ត", "· ណែនាំមិត្ត", "ណែនាំមិត្ត", "🎁 Invite Friends", "🎁 · Invite Friends", "· Invite Friends", "Invite Friends"):
         waiting.pop(uid, None)
         if not IS_MASTER:
             bot.send_message(uid, "❌ មុខងារណែនាំមិត្តមានតែលើ bot master ប៉ុណ្ណោះ។", reply_markup=main_kb(uid))
@@ -13245,7 +13245,7 @@ def handle_msg(message):
             bot.send_message(uid, "❌ មិនអាចបើកផ្ទាំងណែនាំមិត្តបានទេ។", reply_markup=main_kb(uid))
         return
 
-    if text in ("💰 ដាក់ប្រាក់", "ដាក់ប្រាក់", "💰 Top Up", "Top Up", "💸 បញ្ចូលលុយ", "បញ្ចូលលុយ", "💸 Top Up"):
+    if text in ("💰 ដាក់ប្រាក់", "ដាក់ប្រាក់", "💰 Top Up", "Top Up", "💸 បញ្ចូលលុយ", "💸 · បញ្ចូលលុយ", "· បញ្ចូលលុយ", "បញ្ចូលលុយ", "💸 Top Up", "💸 · Top Up", "· Top Up"):
         b = bal(uid)
         waiting.pop(uid, None)
         bonus_line = ""
@@ -13265,7 +13265,7 @@ def handle_msg(message):
             f"{'ជ្រើស ចំនួន:' if lang=='kh' else 'Choose Amount:'}",
             parse_mode="HTML", reply_markup=deposit_amt_kb(uid)); return
 
-    if text in ("📦 ការបញ្ជា", "ការបញ្ជា", "📦 Orders", "Orders", "📋 ប្រវត្តិការបញ្ជាទិញ", "ប្រវត្តិការបញ្ជាទិញ", "📋 ប្រវត្តិ", "ប្រវត្តិ", "📋 Order History", "Order History", "📋 History", "History"):
+    if text in ("📦 ការបញ្ជា", "ការបញ្ជា", "📦 Orders", "Orders", "📋 ប្រវត្តិការបញ្ជាទិញ", "📋 · ប្រវត្តិការបញ្ជាទិញ", "· ប្រវត្តិការបញ្ជាទិញ", "ប្រវត្តិការបញ្ជាទិញ", "📋 ប្រវត្តិ", "ប្រវត្តិ", "📋 Order History", "📋 · Order History", "· Order History", "Order History", "📋 History", "History"):
         my_orders = {oid: o for oid, o in smm_orders.items() if o.get("uid") == uid_str}
         if not my_orders:
             bot.send_message(uid,
@@ -13315,7 +13315,7 @@ def handle_msg(message):
         )
         return
 
-    if text in ("👜 កាបូបលុយ", "កាបូបលុយ", "👜 Wallet", "Wallet", "👤 តំណាំការគណនី", "តំណាំការគណនី", "👤 គណនី", "គណនី", "👤 My Account", "My Account", "👤 Account", "Account"):
+    if text in ("👜 កាបូបលុយ", "កាបូបលុយ", "👜 Wallet", "Wallet", "👤 តំណាំការគណនី", "តំណាំការគណនី", "👤 គណនី", "👤 · គណនី", "· គណនី", "គណនី", "👤 My Account", "👤 · My Account", "· My Account", "My Account", "👤 Account", "Account"):
         waiting.pop(uid, None)
         b = bal(uid)
         my_deps = [(k, v) for k, v in smm_deps.items() if v.get("uid") == uid_str]
@@ -13351,7 +13351,7 @@ def handle_msg(message):
             )
         bot.send_message(uid, msg, parse_mode="HTML", reply_markup=main_kb(uid)); return
 
-    if text in ("Track 🔍", "🔍 Track Order", "Track Order", "🔍 Track", "Track", "🔍 តាមដានការបញ្ជាទិញ", "តាមដានការបញ្ជាទិញ", "🔍 តាមដាន", "តាមដាន"):
+    if text in ("Track 🔍", "🔍 Track Order", "🔍 · Track Order", "· Track Order", "Track Order", "🔍 Track", "Track", "🔍 តាមដានការបញ្ជាទិញ", "🔍 · តាមដានការបញ្ជាទិញ", "· តាមដានការបញ្ជាទិញ", "តាមដានការបញ្ជាទិញ", "🔍 តាមដាន", "តាមដាន"):
         my_n = sum(1 for o in smm_orders.values() if str(o.get("uid")) == uid_str)
         if my_n:
             bot.send_message(
@@ -13373,7 +13373,7 @@ def handle_msg(message):
         waiting[uid] = "track_order"
         return
 
-    if text in ("💬 Support", "Support", "💬 ជំនួយ", "ជំនួយ"):
+    if text in ("💬 Support", "💬 · Support", "· Support", "Support", "💬 ជំនួយ", "💬 · ជំនួយ", "· ជំនួយ", "ជំនួយ"):
         lang = get_lang(uid)
         custom = support_cfg.get(lang) or support_cfg.get("kh") or ""
         msg = custom if custom else t(uid, "support_msg")
@@ -13389,7 +13389,7 @@ def handle_msg(message):
         )
         return
 
-    if text in ("💡 របៀបប្រើប្រាស់", "របៀបប្រើប្រាស់", "💡 របៀបប្រើ", "របៀបប្រើ", "💡 How to Use", "How to Use", "💡 Guide", "Guide"):
+    if text in ("💡 របៀបប្រើប្រាស់", "💡 · របៀបប្រើប្រាស់", "· របៀបប្រើប្រាស់", "របៀបប្រើប្រាស់", "💡 របៀបប្រើ", "របៀបប្រើ", "💡 How to Use", "💡 · How to Use", "· How to Use", "How to Use", "💡 Guide", "Guide"):
         video_id = tutorial_cfg.get("file_id")
         if video_id:
             try:
