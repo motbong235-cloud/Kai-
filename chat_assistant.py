@@ -16,7 +16,7 @@ _INSTANCE = None
 _lock = threading.RLock()
 
 OWNER_QUIET_SEC = int(os.getenv("CA_OWNER_QUIET_MIN", "30") or 30) * 60
-HANDOFF_SEC = 6 * 3600
+HANDOFF_SEC = 0                 # 0 = មិនស្ងាត់ក្រោយបញ្ជូន admin — bot ឆ្លើយបន្តរហូត
 GREET_EVERY_SEC = 12 * 3600
 MAX_REPLIES_PER_MIN = 6
 NOTIFY_EVERY_SEC = 600
@@ -33,7 +33,7 @@ DEFAULT_FAQ = [
 _OLD_DEFAULT_KEY = {"សួស្តី", "តម្លៃ", "បញ្ជាទិញ", "បញ្ចូលលុយ", "យូរទេ", "refund", "អរគុណ"}
 # សំណួរអំពីលុយ/Order របស់អតិថិជន → bot មិនឆ្លើយខ្លួនឯង បញ្ជូនទៅ admin ភ្លាម
 MONEY_RE = re.compile(r"(លុយ|ប្រាក់|សមតុល្យ|balance|wallet|កាបូប|deposit|top\s*-?up|khqr|ទូទាត់|បង់|refund|"
-                      r"order|អ័រឌ័រ|ការបញ្ជា|បញ្ជាទិញ|ទិញ|invoice|វិក្កយបត្រ|មិនទាន់ចូល|ចូលពេលណា|យូរ|តម្លៃ|ថ្លៃ|price|ប៉ុន្មាន)", re.I)
+                      r"order|អ័រឌ័រ|ការបញ្ជា|បញ្ជាទិញ|invoice|វិក្កយបត្រ|មិនទាន់ចូល|ចូលពេលណា|យូរ)", re.I)
 DEFAULT_INFO = """ឈ្មោះហាង: Kai JakLike (Telegram SMM shop, កម្ពុជា)
 Bot ហាង: @KaiJakLikeBot
 សេវា: SMM (Like/Follow/View...) — មើលក្នុង bot
@@ -42,6 +42,7 @@ Bot ហាង: @KaiJakLikeBot
 TXT_FALLBACK = "សូមអភ័យទោស ខ្ញុំមិនទាន់យល់សំណួរនេះទេ។ សូមសួរអំពីសេវា ឬវាយ “admin” ដើម្បីជួបអ្នកគ្រប់គ្រង។"
 TXT_HANDOFF = "បានហើយ ✅ ខ្ញុំបានប្រាប់អ្នកគ្រប់គ្រងហើយ។ សូមរង់ចាំការឆ្លើយតបក្នុងពេលឆាប់ៗ។"
 TXT_MONEY = "សំណួរអំពីលុយ ឬ Order ខ្ញុំមិនអាចឆ្លើយបានទេ ✅ ខ្ញុំបានបញ្ជូនទៅអ្នកគ្រប់គ្រងហើយ។ សូមផ្ញើលេខ Order ID ឬរូបថតមកផង ហើយរង់ចាំការឆ្លើយតប។"
+PRICE_RE = re.compile(r"(តម្លៃ|ថ្លៃ|price|ប៉ុន្មាន|how much|cost|rate)", re.I)
 HUMAN_RE = re.compile(r"(admin|អែតមីន|អ្នកគ្រប់គ្រង|ជួបមនុស្ស|\bhuman\b|ទាក់ទង\s*admin)", re.I)
 
 
@@ -68,10 +69,11 @@ def _load_json(path, default):
 
 
 class ChatAssistant:
-    def __init__(self, bot, data_dir, is_admin, admin_id=0, is_user=None):
+    def __init__(self, bot, data_dir, is_admin, admin_id=0, is_user=None, price_lookup=None):
         self.bot, self.is_admin, self.admin_id = bot, is_admin, int(admin_id or 0)
         self.is_user = is_user or (lambda uid: True)
         self.wait = {}
+        self.price_lookup = price_lookup
         self.state_file = os.path.join(data_dir, "chat_assistant_state.json")
         self.faq_file = os.path.join(data_dir, "chat_assistant_faq.json")
         self.info_file = os.path.join(data_dir, "chat_assistant_info.txt")
@@ -249,7 +251,11 @@ class ChatAssistant:
             self.send(chat_id, (cfg.get("money") or TXT_MONEY) if money and not HUMAN_RE.search(text) else (cfg.get("handoff") or TXT_HANDOFF), conn_id)
             self.notify_admin(user, text, "សំណួរលុយ/Order" if money else "ស្នើជួប admin", key, force=True)
             return self._done(c, now)
-        reply = self.faq_match(text); used_ai = False
+        reply = None; used_ai = False
+        if self.price_lookup and PRICE_RE.search(text):
+            try: reply = self.price_lookup(text)
+            except Exception: log.exception("price_lookup")
+        reply = reply or self.faq_match(text)
         if not reply and (self.groq or self.gemini or getattr(self, "openai_key", None)):
             reply = self.ai_reply(text); used_ai = bool(reply)
         if not reply:
@@ -414,11 +420,11 @@ class ChatAssistant:
         return None
 
 
-def install(bot, data_dir, is_admin, admin_id=0, is_user=None):
+def install(bot, data_dir, is_admin, admin_id=0, is_user=None, price_lookup=None):
     """ហៅម្តងក្រោយបង្កើត `bot` — ត្រូវហៅមុន handler ទូទៅ ដើម្បីឲ្យពាក្យបញ្ជា /ca_* ចាប់បាន។"""
     if os.getenv("CHAT_ASSISTANT", "1").strip() == "0":
         return None
-    ca = ChatAssistant(bot, data_dir, is_admin, admin_id, is_user)
+    ca = ChatAssistant(bot, data_dir, is_admin, admin_id, is_user, price_lookup)
     global _INSTANCE
     _INSTANCE = ca
 

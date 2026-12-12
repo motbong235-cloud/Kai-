@@ -1110,8 +1110,46 @@ bot = telebot.TeleBot(BOT_TOKEN, parse_mode=None, exception_handler=_GlobalExcep
 if not INSTANCE_NAME:
     try:
         import chat_assistant as _chat_assistant
+        def _ca_price_lookup(_text):
+            """តម្លៃ service ពីបញ្ជីពិតរបស់ bot (តម្លៃមូលដ្ឋាន — គ្មាន wallet/order/បញ្ចុះតម្លៃ user)។"""
+            _t = (_text or "").lower()
+            _stop = {"តម្លៃ", "ថ្លៃ", "price", "ប៉ុន្មាន", "how", "much", "cost", "rate", "the", "របស់", "សេវា", "service"}
+            _toks = [w for w in _re.split(r"[\s,.?!/\-]+", _t) if len(w) >= 3 and w not in _stop]
+            _scored = []
+            for _slug, _s in list(smm_services.items()):
+                _hay = f"{_s.get('label','')} {_s.get('category','')} {_s.get('platform','')} {_slug}".lower()
+                _sc = sum(1 for w in _toks if w in _hay)
+                if _sc:
+                    _scored.append((_sc, _slug, _s))
+            if not _scored:
+                _cats = []
+                for _s in smm_services.values():
+                    _c = _s.get("category")
+                    if _c and _c not in _cats:
+                        _cats.append(_c)
+                if not _cats:
+                    return None
+                return "សូមប្រាប់ថាចង់ដឹងតម្លៃសេវាអ្វី? ឧ. " + " / ".join(_cats[:8]) + "\nឬមើលតម្លៃពេញក្នុង @KaiJakLikeBot"
+            _scored.sort(key=lambda x: -x[0])
+            _lines = []
+            for _sc, _slug, _s in _scored[:8]:
+                try:
+                    _lbl = _s.get("label", _slug)
+                    if _s.get("flat_price"):
+                        _lines.append(f"• {_lbl} — ${float(_s['flat_price']):.2f}")
+                    else:
+                        _rate = float(_smm_sell_rate(_s.get("cost_rate", 0), _slug))
+                        _mn = int(_s.get("min") or 1)
+                        _lines.append(f"• {_lbl} — ${_rate:.2f}/1000 (អប្បបរមា {_mn:,})")
+                except Exception:
+                    continue
+            if not _lines:
+                return None
+            return "💰 តម្លៃសេវា៖\n" + "\n".join(_lines) + "\n\nតម្លៃអាចផ្លាស់ប្តូរ។ ទិញក្នុង @KaiJakLikeBot"
+
         _chat_assistant.install(bot, DATA_DIR, lambda _u: is_admin(_u), ADMIN_ID,
-                                lambda _u: str(_u) in users_db and not (users_db.get(str(_u)) or {}).get("banned"))
+                                lambda _u: str(_u) in users_db and not (users_db.get(str(_u)) or {}).get("banned"),
+                                _ca_price_lookup)
     except Exception as _e:
         logger.warning("[chat_assistant] មិនអាចចាប់ផ្តើម: %s", _e)
 
