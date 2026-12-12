@@ -517,6 +517,7 @@ USERS_FILE      = _dpath("smm_users.json")
 LANG_FILE       = _dpath("smm_lang.json")
 PROMO_FILE      = _dpath("smm_promos.json")
 SETTINGS_FILE   = _dpath("smm_settings.json")
+AI_CFG_FILE      = _dpath("smm_ai.json")
 NOTIFY_FILE     = _dpath("smm_notify.json")
 NOTIFY_BOTS_FILE = _dpath("smm_notify_bots.json")   # ★ Order Bot / Payment Bot ដាច់ដោយឡែក — token+chat
 
@@ -830,6 +831,16 @@ users_db     = _load(USERS_FILE,     {})
 user_lang    = _load(LANG_FILE,      {})
 promos       = _load(PROMO_FILE,     {})
 settings     = _load(SETTINGS_FILE,  {})
+# AI Chat (OpenAI-compatible) — admin fills API; replies only to started users; no pay/order
+ai_cfg = _load(AI_CFG_FILE, {
+    "enabled": False,
+    "api_key": "",
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-4o-mini",
+    "system_prompt": "You are a helpful assistant for Kai JakLike Telegram bot. Reply in the same language the user uses (Khmer or English). Be concise and friendly. Do NOT process payments, create orders, change balances, or invent order/payment status. If the user asks about money, deposit, order, or price, tell them to use the bot menu buttons.",
+    "max_tokens": 500,
+    "temperature": 0.7,
+})
 notify_cfg   = _load(NOTIFY_FILE,    {"channel_id": "-1003930705105", "enabled": True})
 notify_bots_cfg = _load(NOTIFY_BOTS_FILE, {"order_token": "", "pay_token": "", "order_chat_id": "", "pay_chat_id": ""})
 # Render disk ងាយបាត់ — អាច set token តាម env ជាអចិន្ត្រៃយ៍
@@ -6628,6 +6639,70 @@ def cb_set_jla(call):
             bot.send_message(uid, f"✅ Test OK\n🔖 <code>{data.get('tran_id')}</code>\n🔗 {data.get('checkout_url')}", parse_mode="HTML")
         return
 
+@bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("ai:"))
+def cb_ai_admin(call):
+    uid = call.message.chat.id
+    if not is_admin(uid):
+        bot.answer_callback_query(call.id, "🚫"); return
+    action = (call.data or "").split(":", 1)[-1]
+    if action == "toggle":
+        ai_cfg["enabled"] = not bool(ai_cfg.get("enabled"))
+        _save(AI_CFG_FILE, ai_cfg)
+        bot.answer_callback_query(call.id, "🟢 បើក" if ai_cfg["enabled"] else "🔴 បិទ")
+        try:
+            bot.edit_message_text(_ai_status_text(), uid, call.message.message_id,
+                                  parse_mode="HTML", reply_markup=_ai_admin_kb())
+        except Exception:
+            bot.send_message(uid, _ai_status_text(), parse_mode="HTML", reply_markup=_ai_admin_kb())
+        return
+    if action == "key":
+        waiting[uid] = "set_ai_key"
+        bot.answer_callback_query(call.id)
+        bot.send_message(uid,
+            "🔑 <b>ផ្ញើ AI API Key</b>\n"
+            "ឧ. <code>sk-...</code> / Groq / OpenRouter key\n"
+            "➖ ផ្ញើ <code>-</code> ដើម្បីលុប",
+            parse_mode="HTML", reply_markup=cancel_kb())
+        return
+    if action == "base":
+        waiting[uid] = "set_ai_base"
+        bot.answer_callback_query(call.id)
+        bot.send_message(uid,
+            "🌐 <b>Base URL</b> (OpenAI-compatible)\n"
+            "ឧ. <code>https://api.openai.com/v1</code>\n"
+            "<code>https://api.groq.com/openai/v1</code>\n"
+            "<code>https://api.x.ai/v1</code>",
+            parse_mode="HTML", reply_markup=cancel_kb())
+        return
+    if action == "model":
+        waiting[uid] = "set_ai_model"
+        bot.answer_callback_query(call.id)
+        bot.send_message(uid,
+            "🧠 <b>Model name</b>\n"
+            "ឧ. <code>gpt-4o-mini</code> · <code>llama-3.3-70b-versatile</code> · <code>grok-2</code>",
+            parse_mode="HTML", reply_markup=cancel_kb())
+        return
+    if action == "prompt":
+        waiting[uid] = "set_ai_prompt"
+        bot.answer_callback_query(call.id)
+        bot.send_message(uid,
+            "📝 <b>System prompt</b> (សារណែនាំ AI)\n"
+            f"បច្ចុប្បន្ន:\n<code>{(ai_cfg.get('system_prompt') or '')[:500]}</code>",
+            parse_mode="HTML", reply_markup=cancel_kb())
+        return
+    if action == "test":
+        bot.answer_callback_query(call.id, "⏳ កំពុងតេស្ត…")
+        if not _ai_ready():
+            bot.send_message(uid, "❌ ត្រូវបើក AI + មាន API Key សិន", reply_markup=_ai_admin_kb())
+            return
+        reply = _ai_chat_completion("Say hello in one short Khmer sentence.")
+        if reply:
+            bot.send_message(uid, f"✅ <b>AI OK</b>\n\n{reply}", parse_mode="HTML")
+        else:
+            bot.send_message(uid, "❌ AI មិនឆ្លើយ — ពិនិត្យ Key / Base URL / Model")
+        return
+    bot.answer_callback_query(call.id)
+
 @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("set_rielpay:"))
 def cb_set_rielpay(call):
     uid = call.message.chat.id
@@ -6721,6 +6796,91 @@ def main_kb(uid=None):
     except Exception:
         pass
     return kb
+
+
+
+# ═══════════════════════════════════════════════════════════
+#  AI CHAT — Admin configures API; answer users who started the bot only
+#  No balance deduct, no order create
+# ═══════════════════════════════════════════════════════════
+def _ai_ready():
+    return bool(ai_cfg.get("enabled") and str(ai_cfg.get("api_key") or "").strip())
+
+def _ai_status_text():
+    on = "✅ បើក" if ai_cfg.get("enabled") else "🔴 បិទ"
+    key = str(ai_cfg.get("api_key") or "").strip()
+    key_s = (key[:6] + "…" + key[-4:]) if len(key) > 12 else ("✅ មាន" if key else "❌ មិនទាន់")
+    return (
+        "🤖 <b>AI Chat API</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"ស្ថានភាព: <b>{on}</b>\n"
+        f"API Key: <code>{key_s}</code>\n"
+        f"Base URL: <code>{ai_cfg.get('base_url') or '—'}</code>\n"
+        f"Model: <code>{ai_cfg.get('model') or '—'}</code>\n"
+        f"Max tokens: <code>{ai_cfg.get('max_tokens') or 500}</code>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "• ឆ្លើយតប AI តែជាមួយ <b>user ដែលបាន /start</b>\n"
+        "• <b>មិន</b> ដាក់លុយ · <b>មិន</b> បង្កើត order\n"
+        "• ប្រើ OpenAI-compatible API (OpenAI / Groq / OpenRouter / xAI …)"
+    )
+
+def _ai_admin_kb():
+    kb = InlineKeyboardMarkup()
+    kb.add(InlineKeyboardButton(
+        ("🔴 បិទ AI" if ai_cfg.get("enabled") else "🟢 បើក AI"),
+        callback_data="ai:toggle", color="progress"))
+    kb.add(InlineKeyboardButton("🔑 API Key", callback_data="ai:key", color="progress"))
+    kb.add(InlineKeyboardButton("🌐 Base URL", callback_data="ai:base", color="active"))
+    kb.add(InlineKeyboardButton("🧠 Model", callback_data="ai:model", color="active"))
+    kb.add(InlineKeyboardButton("📝 System Prompt", callback_data="ai:prompt", color="progress"))
+    kb.add(InlineKeyboardButton("🧪 តេស្ត AI", callback_data="ai:test", color="active"))
+    return kb
+
+def _ai_chat_completion(user_text, uid=None):
+    """Call OpenAI-compatible chat API. Returns reply text or None."""
+    import urllib.request
+    key = str(ai_cfg.get("api_key") or "").strip()
+    if not key:
+        return None
+    base = str(ai_cfg.get("base_url") or "https://api.openai.com/v1").rstrip("/")
+    model = str(ai_cfg.get("model") or "gpt-4o-mini").strip()
+    system = str(ai_cfg.get("system_prompt") or "You are a helpful assistant.").strip()
+    max_tok = int(ai_cfg.get("max_tokens") or 500)
+    temp = float(ai_cfg.get("temperature") or 0.7)
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": str(user_text)[:4000]},
+        ],
+        "max_tokens": max(64, min(max_tok, 2000)),
+        "temperature": max(0.0, min(temp, 1.5)),
+    }
+    url = base + "/chat/completions"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {key}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        choices = data.get("choices") or []
+        if not choices:
+            return None
+        msg = (choices[0].get("message") or {}).get("content") or ""
+        return str(msg).strip() or None
+    except Exception as e:
+        logger.warning(f"[ai] chat failed: {e}")
+        return None
+
+def _user_has_started(uid):
+    """Only users who already used /start (tracked in users_db)."""
+    return str(uid) in users_db
 
 
 def admin_kb():
@@ -6825,6 +6985,7 @@ def admin_settings_kb():
     else:
         kb.row(KeyboardButton("🤖 Setup Order Bot", color="progress"),
                KeyboardButton("💳 Setup Payment Bot", color="progress"))
+    kb.row(KeyboardButton("🤖 AI Chat API", color="progress"))
     kb.row(KeyboardButton("🔄 ធ្វើឱ្យទាន់សម័យ", color="progress"))
     kb.row(KeyboardButton("🏠 Admin Menu", color="inactive"))
     return kb
@@ -12410,6 +12571,9 @@ def handle_msg(message):
             )
             return
 
+        if text == "🤖 AI Chat API":
+            bot.send_message(uid, _ai_status_text(), parse_mode="HTML", reply_markup=_ai_admin_kb())
+            return
         if text == "🔑 RielPay API (ABA)":
             if uid != ADMIN_ID:
                 bot.send_message(uid, "🚫 Master Admin only!", reply_markup=sub_admin_kb()); return
@@ -12590,6 +12754,47 @@ def handle_msg(message):
             bot.send_message(uid, f"✅ រក្សាទុក JLA Proxy ហើយ\n<code>{_tg_escape(_mask_proxy(val), 80)}</code>\nសាក 🧪 Test $0.10", parse_mode="HTML", reply_markup=admin_settings_kb())
             return
 
+        if step == "set_ai_key" or (isinstance(step, dict) and step.get("step") == "set_ai_key"):
+            key = (text or "").strip()
+            waiting.pop(uid, None)
+            if key in ("-", "clear", "លុប"):
+                ai_cfg["api_key"] = ""
+                _save(AI_CFG_FILE, ai_cfg)
+                bot.send_message(uid, "✅ លុប AI API Key ហើយ", reply_markup=admin_settings_kb())
+                return
+            if len(key) < 8:
+                bot.send_message(uid, "❌ Key ខ្លីពេក — ផ្ញើម្តងទៀត ឬ ✕ Cancel", reply_markup=cancel_kb()); return
+            ai_cfg["api_key"] = key
+            _save(AI_CFG_FILE, ai_cfg)
+            bot.send_message(uid, "✅ <b>AI API Key រក្សាទុក!</b>", parse_mode="HTML", reply_markup=admin_settings_kb())
+            return
+        if step == "set_ai_base" or (isinstance(step, dict) and step.get("step") == "set_ai_base"):
+            base = (text or "").strip().rstrip("/")
+            waiting.pop(uid, None)
+            if not base.startswith("http"):
+                bot.send_message(uid, "❌ ត្រូវជា URL (https://…)", reply_markup=admin_settings_kb()); return
+            ai_cfg["base_url"] = base
+            _save(AI_CFG_FILE, ai_cfg)
+            bot.send_message(uid, f"✅ Base URL: <code>{base}</code>", parse_mode="HTML", reply_markup=admin_settings_kb())
+            return
+        if step == "set_ai_model" or (isinstance(step, dict) and step.get("step") == "set_ai_model"):
+            model = (text or "").strip()
+            waiting.pop(uid, None)
+            if len(model) < 2:
+                bot.send_message(uid, "❌ Model មិនត្រឹមត្រូវ", reply_markup=admin_settings_kb()); return
+            ai_cfg["model"] = model
+            _save(AI_CFG_FILE, ai_cfg)
+            bot.send_message(uid, f"✅ Model: <code>{model}</code>", parse_mode="HTML", reply_markup=admin_settings_kb())
+            return
+        if step == "set_ai_prompt" or (isinstance(step, dict) and step.get("step") == "set_ai_prompt"):
+            prompt = (text or "").strip()
+            waiting.pop(uid, None)
+            if len(prompt) < 5:
+                bot.send_message(uid, "❌ Prompt ខ្លីពេក", reply_markup=admin_settings_kb()); return
+            ai_cfg["system_prompt"] = prompt[:4000]
+            _save(AI_CFG_FILE, ai_cfg)
+            bot.send_message(uid, "✅ System prompt រក្សាទុក!", reply_markup=admin_settings_kb())
+            return
         if step == "set_rielpay_key" or (isinstance(step, dict) and step.get("step") == "set_rielpay_key"):
             waiting.pop(uid, None)
             if text.strip() == "-":
@@ -13418,7 +13623,52 @@ def handle_msg(message):
             bot.send_message(uid, t(uid, "how_to_use"), parse_mode="HTML", reply_markup=main_kb(uid))
         return
 
+    # ── AI Chat: only users who started the bot (in users_db); no pay/order ──
+    if (
+        _ai_ready()
+        and str(uid) in users_db
+        and uid != ADMIN_ID
+        and uid not in sub_admins
+        and not waiting.get(uid)
+        and (text or "").strip()
+        and not (text or "").startswith("/")
+    ):
+        try:
+            bot.send_chat_action(uid, "typing")
+        except Exception:
+            pass
+        reply = _ai_chat_completion(text.strip(), uid=uid)
+        if reply:
+            try:
+                bot.send_message(uid, reply[:4000], reply_markup=main_kb(uid))
+            except Exception:
+                bot.send_message(uid, reply[:4000])
+            return
+        logger.warning("[ai] no reply for user %s", uid)
+    # ── AI Chat: only users who started the bot (in users_db); no pay/order ──
+    if (
+        _ai_ready()
+        and str(uid) in users_db
+        and uid != ADMIN_ID
+        and uid not in sub_admins
+        and not waiting.get(uid)
+        and (text or "").strip()
+        and not (text or "").startswith("/")
+    ):
+        try:
+            bot.send_chat_action(uid, "typing")
+        except Exception:
+            pass
+        reply = _ai_chat_completion(text.strip(), uid=uid)
+        if reply:
+            try:
+                bot.send_message(uid, reply[:4000], reply_markup=main_kb(uid))
+            except Exception:
+                bot.send_message(uid, reply[:4000])
+            return
+        logger.warning("[ai] no reply for user %s", uid)
     bot.send_message(uid, t(uid, "fallback"), reply_markup=main_kb(uid))
+
 
 # ═══════════════════════════════════════════════════════════
 #  FLASK CONTROL SERVER
