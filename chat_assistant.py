@@ -126,9 +126,11 @@ class ChatAssistant:
         for k in cands:
             k = (k or "").strip()
             if not k or k.startswith("•"): continue
-            if k.startswith("AIza"): gem = gem or k
+            if k.startswith("AIza") or k.startswith("AQ."): gem = gem or k      # Google (ទាំង key ទម្រង់ថ្មី AQ.…)
             elif k.startswith("gsk_"): groq = groq or k
-            else: oai = oai or k
+            elif k.startswith("sk-"): oai = oai or k
+            elif (c.get("openai_base") or "").strip().rstrip("/") not in ("", "https://api.openai.com/v1"): oai = oai or k   # OpenRouter/xAI…
+            else: gem = gem or k                                                # មិនស្គាល់ + មិនមែន base ផ្ទាល់ខ្លួន → សន្មត Gemini
         self.gemini, self.groq, self.openai_key = gem, groq, oai
         self.openai_base = (c.get("openai_base") or "https://api.openai.com/v1").strip().rstrip("/")
         self.openai_model = (c.get("openai_model") or "gpt-4o-mini").strip()
@@ -223,13 +225,18 @@ class ChatAssistant:
                             pass
                         err = "Gemini(%s): %s" % (model, str((j.get("error") or {}).get("message") or j)[:160]); self.last_ai_error += err + "\n"; log.warning(err)
                 elif prov == "groq":
-                    r = requests.post("https://api.groq.com/openai/v1/chat/completions",
-                                      headers={"Authorization": "Bearer " + self.groq},
-                                      json={"model": cfg.get("groq_model") or "llama-3.3-70b-versatile", "temperature": 0.3, "max_tokens": 350, "messages": msgs}, timeout=25)
-                    j = r.json()
-                    if "choices" in j and j["choices"][0]["message"]["content"].strip():
-                        return j["choices"][0]["message"]["content"].strip()
-                    err = "Groq: %s" % str((j.get("error") or {}).get("message") or j)[:160]; self.last_ai_error += err + "\n"; log.warning(err)
+                    models = [m for m in dict.fromkeys([cfg.get("groq_model"), "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-20b", "gemma2-9b-it"]) if m]
+                    for gm in models:
+                        r = requests.post("https://api.groq.com/openai/v1/chat/completions",
+                                          headers={"Authorization": "Bearer " + self.groq},
+                                          json={"model": gm, "temperature": 0.3, "max_tokens": 350, "messages": msgs}, timeout=25)
+                        j = r.json()
+                        if "choices" in j and j["choices"][0]["message"]["content"].strip():
+                            if gm != cfg.get("groq_model"): cfg["groq_model"] = gm      # ចាំ model ដែលប្រើបាន
+                            return j["choices"][0]["message"]["content"].strip()
+                        em = str((j.get("error") or {}).get("message") or j)[:160]
+                        err = "Groq(%s): %s" % (gm, em); self.last_ai_error += err + "\n"; log.warning(err)
+                        if "model" not in em.lower(): break                            # កំហុសផ្សេង (key/quota) → កុំសាក model ផ្សេង
                 else:
                     base = getattr(self, "openai_base", None) or "https://api.openai.com/v1"
                     r = requests.post(base.rstrip("/") + "/chat/completions",
