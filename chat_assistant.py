@@ -97,17 +97,19 @@ class ChatAssistant:
             # Prefer mapping by base URL
             if "groq.com" in (base or "").lower():
                 c["groq_key"] = key
+                if model:
+                    c["groq_model"] = model
             else:
                 c["openai_key"] = key
-            if base:
-                c["openai_base"] = base
-            if model:
-                c["openai_model"] = model
+                if base:
+                    c["openai_base"] = base
+                if model:
+                    c["openai_model"] = model
             if cfg.get("system_prompt"):
                 c["system_prompt"] = str(cfg.get("system_prompt"))[:4000]
         # enabled=false → clear keys so assistant does not call AI
-        if cfg.get("enabled") is False:
-            pass  # keep keys but can still use FAQ; AI still needs keys
+        if "enabled" in cfg:
+            c["ai_enabled"] = bool(cfg.get("enabled"))     # ប៊ូតុង បើក/បិទ AI ក្នុង admin គ្រប់គ្រង assistant ផង
         self._refresh_ai_keys()
         self.save(True)
 
@@ -179,7 +181,8 @@ class ChatAssistant:
         import requests
         custom = (self.state.get("cfg") or {}).get("system_prompt") or ""
         if custom.strip():
-            prompt = custom.strip() + "\n\n=== ព័ត៌មានហាង ===\n" + self.info
+            prompt = (custom.strip() + "\n\nច្បាប់ជាប់ជានិច្ច: ឆ្លើយជាខ្មែរខ្លីៗ។ មិនត្រូវនិយាយអំពីលុយ សមតុល្យ ឬ Order ឡើយ ហើយកុំសន្យាអ្វី។ បើមិនដឹង ប្រាប់ឲ្យវាយ “admin”។"
+                      + "\n\n=== ព័ត៌មានហាង ===\n" + self.info)
         else:
             prompt = ("អ្នកគឺជាជំនួយការឆាតរបស់ហាង។ ឆ្លើយជាភាសាខ្មែរ ខ្លី ច្បាស់ សុភាព (ក្រោម 5 ប្រយោគ)។ ប្រើតែព័ត៌មានខាងក្រោម។ "
                       "មិនត្រូវនិយាយអំពីលុយ តម្លៃ សមតុល្យ ឬ Order ឡើយ។ បើមិនដឹង កុំស្មាន ប្រាប់អតិថិជនឲ្យវាយ “admin”។\n\n=== ព័ត៌មានហាង ===\n" + self.info)
@@ -187,10 +190,12 @@ class ChatAssistant:
             if self.groq:
                 r = requests.post("https://api.groq.com/openai/v1/chat/completions",
                                   headers={"Authorization": "Bearer " + self.groq},
-                                  json={"model": (self.openai_model if self.openai_model else "llama-3.3-70b-versatile"), "temperature": 0.3, "max_tokens": 350,
+                                  json={"model": ((self.state.get("cfg") or {}).get("groq_model") or "llama-3.3-70b-versatile"), "temperature": 0.3, "max_tokens": 350,
                                         "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text[:800]}]},
                                   timeout=25)
-                return r.json()["choices"][0]["message"]["content"].strip() or None
+                j = r.json()
+                if "choices" not in j: log.warning("Groq error: %s", str(j)[:200])
+                return j["choices"][0]["message"]["content"].strip() or None
             if getattr(self, "openai_key", None):
                 base = getattr(self, "openai_base", None) or "https://api.openai.com/v1"
                 model = getattr(self, "openai_model", None) or "gpt-4o-mini"
@@ -256,7 +261,7 @@ class ChatAssistant:
             try: reply = self.price_lookup(text)
             except Exception: log.exception("price_lookup")
         reply = reply or self.faq_match(text)
-        if not reply and (self.groq or self.gemini or getattr(self, "openai_key", None)):
+        if not reply and self.state["cfg"].get("ai_enabled", True) and (self.groq or self.gemini or getattr(self, "openai_key", None)):
             reply = self.ai_reply(text); used_ai = bool(reply)
         if not reply:
             reply = self.state["cfg"].get("fallback") or TXT_FALLBACK
@@ -382,6 +387,18 @@ class ChatAssistant:
             self.info = t[:4000]; _atomic_write(self.info_file, self.info); done = "✅ បានរក្សាព័ត៌មានហាង"
         elif step in cfgkey:
             self.state["cfg"][cfgkey[step]] = "" if t == "-" else t[:1000]; self.save(True); done = "✅ បានរក្សា"
+        elif step in ("groq_key", "gemini_key", "openai_key", "openai_base", "openai_model"):
+            val = "" if t == "-" else t[:300]
+            if step == "openai_base" and val and not val.lower().startswith("http"):
+                self.bot.send_message(uid, "❌ Base URL ត្រូវចាប់ផ្តើមដោយ https://"); return
+            if step == "openai_base" and not val: val = "https://api.openai.com/v1"
+            if step == "openai_model" and not val: val = "gpt-4o-mini"
+            self.state["cfg"][step] = val.rstrip("/") if step == "openai_base" else val
+            self._refresh_ai_keys(); self.save(True)
+            if step.endswith("_key"):
+                try: self.bot.delete_message(m.chat.id, m.message_id)      # លុបសារដែលមាន key ចេញពីឆាត
+                except Exception: pass
+            done = "✅ បានរក្សា" + (" (សារ key ត្រូវបានលុបពីឆាត)" if step.endswith("_key") else "")
         elif step == "faq_kw":
             kw = [x.strip() for x in t.split(",") if x.strip()]
             if not kw: self.bot.send_message(uid, "❌ ត្រូវមានពាក្យយ៉ាងតិច១"); return
