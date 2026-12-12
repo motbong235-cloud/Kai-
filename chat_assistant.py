@@ -73,6 +73,7 @@ class ChatAssistant:
         self.bot, self.is_admin, self.admin_id = bot, is_admin, int(admin_id or 0)
         self.is_user = is_user or (lambda uid: True)
         self.wait = {}
+        self.last_ai_error = ""
         self.price_lookup = price_lookup
         self.state_file = os.path.join(data_dir, "chat_assistant_state.json")
         self.faq_file = os.path.join(data_dir, "chat_assistant_faq.json")
@@ -186,34 +187,50 @@ class ChatAssistant:
         else:
             prompt = ("អ្នកគឺជាជំនួយការឆាតរបស់ហាង។ ឆ្លើយជាភាសាខ្មែរ ខ្លី ច្បាស់ សុភាព (ក្រោម 5 ប្រយោគ)។ ប្រើតែព័ត៌មានខាងក្រោម។ "
                       "មិនត្រូវនិយាយអំពីលុយ តម្លៃ សមតុល្យ ឬ Order ឡើយ។ បើមិនដឹង កុំស្មាន ប្រាប់អតិថិជនឲ្យវាយ “admin”។\n\n=== ព័ត៌មានហាង ===\n" + self.info)
-        try:
-            if self.groq:
-                r = requests.post("https://api.groq.com/openai/v1/chat/completions",
-                                  headers={"Authorization": "Bearer " + self.groq},
-                                  json={"model": ((self.state.get("cfg") or {}).get("groq_model") or "llama-3.3-70b-versatile"), "temperature": 0.3, "max_tokens": 350,
-                                        "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text[:800]}]},
-                                  timeout=25)
-                j = r.json()
-                if "choices" not in j: log.warning("Groq error: %s", str(j)[:200])
-                return j["choices"][0]["message"]["content"].strip() or None
-            if getattr(self, "openai_key", None):
-                base = getattr(self, "openai_base", None) or "https://api.openai.com/v1"
-                model = getattr(self, "openai_model", None) or "gpt-4o-mini"
-                r = requests.post(base.rstrip("/") + "/chat/completions",
-                                  headers={"Authorization": "Bearer " + self.openai_key},
-                                  json={"model": model, "temperature": 0.3, "max_tokens": 350,
-                                        "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text[:800]}]},
-                                  timeout=25)
-                return r.json()["choices"][0]["message"]["content"].strip() or None
-            if self.gemini:
-                r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
-                                  params={"key": self.gemini},
-                                  json={"systemInstruction": {"parts": [{"text": prompt}]},
-                                        "contents": [{"role": "user", "parts": [{"text": text[:800]}]}],
-                                        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 350}}, timeout=25)
-                return r.json()["candidates"][0]["content"]["parts"][0]["text"].strip() or None
-        except Exception as e:
-            log.warning("AI error: %s", e)
+        msgs = [{"role": "system", "content": prompt}, {"role": "user", "content": text[:800]}]
+        cfg = self.state.get("cfg") or {}
+        providers = []
+        if self.gemini: providers.append("gemini")          # key ដែល admin ដាក់ចុងក្រោយ/ច្បាស់ជាង ឲ្យសាកមុន
+        if self.groq: providers.append("groq")
+        if getattr(self, "openai_key", None): providers.append("openai")
+        self.last_ai_error = ""
+        for prov in providers:
+            try:
+                if prov == "gemini":
+                    for model in ("gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"):
+                        gc = {"temperature": 0.3, "maxOutputTokens": 700}
+                        if "2.5" in model: gc["thinkingConfig"] = {"thinkingBudget": 0}
+                        r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % model,
+                                          headers={"x-goog-api-key": self.gemini},
+                                          json={"systemInstruction": {"parts": [{"text": prompt}]},
+                                                "contents": [{"role": "user", "parts": [{"text": text[:800]}]}],
+                                                "generationConfig": gc}, timeout=25)
+                        j = r.json()
+                        try:
+                            out = j["candidates"][0]["content"]["parts"][0]["text"].strip()
+                            if out: return out
+                        except Exception:
+                            pass
+                        err = "Gemini(%s): %s" % (model, str((j.get("error") or {}).get("message") or j)[:160]); self.last_ai_error += err + "\n"; log.warning(err)
+                elif prov == "groq":
+                    r = requests.post("https://api.groq.com/openai/v1/chat/completions",
+                                      headers={"Authorization": "Bearer " + self.groq},
+                                      json={"model": cfg.get("groq_model") or "llama-3.3-70b-versatile", "temperature": 0.3, "max_tokens": 350, "messages": msgs}, timeout=25)
+                    j = r.json()
+                    if "choices" in j and j["choices"][0]["message"]["content"].strip():
+                        return j["choices"][0]["message"]["content"].strip()
+                    err = "Groq: %s" % str((j.get("error") or {}).get("message") or j)[:160]; self.last_ai_error += err + "\n"; log.warning(err)
+                else:
+                    base = getattr(self, "openai_base", None) or "https://api.openai.com/v1"
+                    r = requests.post(base.rstrip("/") + "/chat/completions",
+                                      headers={"Authorization": "Bearer " + self.openai_key},
+                                      json={"model": getattr(self, "openai_model", None) or "gpt-4o-mini", "temperature": 0.3, "max_tokens": 350, "messages": msgs}, timeout=25)
+                    j = r.json()
+                    if "choices" in j and j["choices"][0]["message"]["content"].strip():
+                        return j["choices"][0]["message"]["content"].strip()
+                    err = "OpenAI: %s" % str((j.get("error") or {}).get("message") or j)[:160]; self.last_ai_error += err + "\n"; log.warning(err)
+            except Exception as e:
+                err = "%s: %s" % (prov, str(e)[:160]); self.last_ai_error += err + "\n"; log.warning("AI error: %s", err)
         return None
 
     def notify_admin(self, user, text, reason, key, force=False):
@@ -327,7 +344,7 @@ class ChatAssistant:
         kb.add(B("🙋 សារ admin", callback_data="ca:handoff"), B("💰 សារ លុយ/Order", callback_data="ca:money"))
         kb.add(B("🔑 Groq Key", callback_data="ca:groq"), B("🔑 OpenAI Key", callback_data="ca:openai"))
         kb.add(B("🌐 OpenAI Base", callback_data="ca:obase"), B("🧠 OpenAI Model", callback_data="ca:omodel"))
-        kb.add(B("🔑 Gemini Key", callback_data="ca:gemini"))
+        kb.add(B("🔑 Gemini Key", callback_data="ca:gemini"), B("🧪 តេស្ត AI", callback_data="ca:testai"))
         kb.add(B("🔄 Refresh", callback_data="ca:home"))
         return kb
 
@@ -362,6 +379,12 @@ class ChatAssistant:
         def edit(text, kb):
             try: self.bot.edit_message_text(text, chat_id, mid, parse_mode="HTML", reply_markup=kb)
             except Exception: self.bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
+        if a == "testai":
+            self.bot.answer_callback_query(call.id, "កំពុងសាក…")
+            r = self.ai_reply("សួស្តី ហាងមានសេវាអ្វីខ្លះ?") if (self.groq or self.gemini or getattr(self, "openai_key", None)) else None
+            self.bot.send_message(chat_id, ("✅ AI ដំណើរការ៖\n" + r[:500]) if r else
+                                  ("❌ AI មិនឆ្លើយ។ មូលហេតុ៖ " + ((self.last_ai_error or "មិនទាន់មាន API key")[:900])))
+            return
         if a == "toggle": self.state["paused"] = not self.state["paused"]; self.save(True)
         elif a == "onlyusers": self.state["cfg"]["only_users"] = not self.state["cfg"].get("only_users", True); self.save(True)
         elif a == "faq":
