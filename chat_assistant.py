@@ -204,7 +204,7 @@ class ChatAssistant:
             try:
                 if prov == "gemini":
                     for model in ("gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"):
-                        gc = {"temperature": 0.3, "maxOutputTokens": 700}
+                        gc = {"temperature": 0.3, "maxOutputTokens": 1024}
                         if "2.5" in model: gc["thinkingConfig"] = {"thinkingBudget": 0}
                         r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % model,
                                           headers={"x-goog-api-key": self.gemini},
@@ -339,7 +339,7 @@ class ChatAssistant:
                 "ឆ្លើយ %d (AI %d) · បញ្ជូន admin %d · មិនឆ្លើយ (មិនមែន user) %d\nAI: %s") % (
             "⏸ ផ្អាក" if self.state["paused"] else "▶️ ដំណើរការ", "បាទ/ចាស" if c.get("only_users", True) else "ទេ (គ្រប់គ្នា)",
             len(self.state["connections"]), len(self.faq), s["replied"], s["ai"], s["handoff"], s.get("ignored", 0),
-            "Groq" if self.groq else ("OpenAI" if getattr(self, "openai_key", None) else ("Gemini" if self.gemini else "បិទ (ដាក់ Key ក្នុង panel)")))
+            ("Gemini" if self.gemini else "Groq" if self.groq else ("OpenAI" if getattr(self, "openai_key", None) else "បិទ (ដាក់ Key ក្នុង panel)")) + (("\n⚠️ AI error ចុងក្រោយ: " + self.last_ai_error[:300]) if self.last_ai_error else ""))
 
     def panel_kb(self):
         from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton as B
