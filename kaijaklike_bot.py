@@ -1095,6 +1095,14 @@ class _GlobalExceptionHandler(telebot.ExceptionHandler):
 
 bot = telebot.TeleBot(BOT_TOKEN, parse_mode=None, exception_handler=_GlobalExceptionHandler())
 
+# Chat Assistant (Telegram Business) — bot ចម្បងប៉ុណ្ណោះ; បិទដោយ CHAT_ASSISTANT=0
+if not INSTANCE_NAME:
+    try:
+        import chat_assistant as _chat_assistant
+        _chat_assistant.install(bot, DATA_DIR, lambda _u: is_admin(_u), ADMIN_ID)
+    except Exception as _e:
+        logger.warning("[chat_assistant] មិនអាចចាប់ផ្តើម: %s", _e)
+
 _BOT_USERNAME_CACHE = {"v": None}
 def _bot_username():
     """យក username របស់ bot បច្ចុប្បន្ន (cache) — ត្រូវការសម្រាប់ clone bot នីមួយៗ
