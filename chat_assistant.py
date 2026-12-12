@@ -12,6 +12,7 @@ chat_assistant.py — ជំនួយការឆាតអតិថិជន ស
 import os, re, json, time, threading, logging
 
 log = logging.getLogger("chat_assistant")
+_INSTANCE = None
 _lock = threading.RLock()
 
 OWNER_QUIET_SEC = int(os.getenv("CA_OWNER_QUIET_MIN", "30") or 30) * 60
@@ -74,12 +75,48 @@ class ChatAssistant:
         self.state_file = os.path.join(data_dir, "chat_assistant_state.json")
         self.faq_file = os.path.join(data_dir, "chat_assistant_faq.json")
         self.info_file = os.path.join(data_dir, "chat_assistant_info.txt")
-        self.groq = os.getenv("GROQ_API_KEY", "").strip()
-        self.gemini = os.getenv("GEMINI_API_KEY", "").strip()
         self.state = {"connections": {}, "chats": {}, "paused": False, "stats": {"replied": 0, "ai": 0, "handoff": 0, "ignored": 0},
-                      "cfg": {"only_users": True, "fallback": "", "handoff": "", "money": ""}}
+                      "cfg": {"only_users": True, "fallback": "", "handoff": "", "money": "",
+                              "groq_key": "", "gemini_key": "", "openai_key": "", "openai_base": "https://api.openai.com/v1", "openai_model": "gpt-4o-mini"}}
         self.faq, self.info, self._last_save = [], DEFAULT_INFO, 0.0
         self.load()
+        self._refresh_ai_keys()
+
+
+    def apply_ai_cfg(self, cfg):
+        """Sync keys from main bot Admin → AI Chat API (smm_ai.json)."""
+        if not isinstance(cfg, dict):
+            return
+        c = self.state.setdefault("cfg", {})
+        key = str(cfg.get("api_key") or "").strip()
+        base = str(cfg.get("base_url") or "").strip().rstrip("/")
+        model = str(cfg.get("model") or "").strip()
+        if key and not key.startswith("•"):
+            # Prefer mapping by base URL
+            if "groq.com" in (base or "").lower():
+                c["groq_key"] = key
+            else:
+                c["openai_key"] = key
+            if base:
+                c["openai_base"] = base
+            if model:
+                c["openai_model"] = model
+            if cfg.get("system_prompt"):
+                c["system_prompt"] = str(cfg.get("system_prompt"))[:4000]
+        # enabled=false → clear keys so assistant does not call AI
+        if cfg.get("enabled") is False:
+            pass  # keep keys but can still use FAQ; AI still needs keys
+        self._refresh_ai_keys()
+        self.save(True)
+
+    def _refresh_ai_keys(self):
+        """Admin cfg keys first, then env."""
+        c = self.state.get("cfg") or {}
+        self.groq = (c.get("groq_key") or os.getenv("GROQ_API_KEY", "") or "").strip()
+        self.gemini = (c.get("gemini_key") or os.getenv("GEMINI_API_KEY", "") or "").strip()
+        self.openai_key = (c.get("openai_key") or os.getenv("OPENAI_API_KEY", "") or "").strip()
+        self.openai_base = (c.get("openai_base") or "https://api.openai.com/v1").strip().rstrip("/")
+        self.openai_model = (c.get("openai_model") or "gpt-4o-mini").strip()
 
     # ---- storage
     def load(self):
@@ -138,13 +175,26 @@ class ChatAssistant:
 
     def ai_reply(self, text):
         import requests
-        prompt = ("អ្នកគឺជាជំនួយការឆាតរបស់ហាង។ ឆ្លើយជាភាសាខ្មែរ ខ្លី ច្បាស់ សុភាព (ក្រោម 5 ប្រយោគ)។ ប្រើតែព័ត៌មានខាងក្រោម។ "
-                  "មិនត្រូវនិយាយអំពីលុយ តម្លៃ សមតុល្យ ឬ Order ឡើយ។ បើមិនដឹង កុំស្មាន ប្រាប់អតិថិជនឲ្យវាយ “admin”។\n\n=== ព័ត៌មានហាង ===\n" + self.info)
+        custom = (self.state.get("cfg") or {}).get("system_prompt") or ""
+        if custom.strip():
+            prompt = custom.strip() + "\n\n=== ព័ត៌មានហាង ===\n" + self.info
+        else:
+            prompt = ("អ្នកគឺជាជំនួយការឆាតរបស់ហាង។ ឆ្លើយជាភាសាខ្មែរ ខ្លី ច្បាស់ សុភាព (ក្រោម 5 ប្រយោគ)។ ប្រើតែព័ត៌មានខាងក្រោម។ "
+                      "មិនត្រូវនិយាយអំពីលុយ តម្លៃ សមតុល្យ ឬ Order ឡើយ។ បើមិនដឹង កុំស្មាន ប្រាប់អតិថិជនឲ្យវាយ “admin”។\n\n=== ព័ត៌មានហាង ===\n" + self.info)
         try:
             if self.groq:
                 r = requests.post("https://api.groq.com/openai/v1/chat/completions",
                                   headers={"Authorization": "Bearer " + self.groq},
-                                  json={"model": "llama-3.3-70b-versatile", "temperature": 0.3, "max_tokens": 350,
+                                  json={"model": (self.openai_model if self.openai_model else "llama-3.3-70b-versatile"), "temperature": 0.3, "max_tokens": 350,
+                                        "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text[:800]}]},
+                                  timeout=25)
+                return r.json()["choices"][0]["message"]["content"].strip() or None
+            if getattr(self, "openai_key", None):
+                base = getattr(self, "openai_base", None) or "https://api.openai.com/v1"
+                model = getattr(self, "openai_model", None) or "gpt-4o-mini"
+                r = requests.post(base.rstrip("/") + "/chat/completions",
+                                  headers={"Authorization": "Bearer " + self.openai_key},
+                                  json={"model": model, "temperature": 0.3, "max_tokens": 350,
                                         "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text[:800]}]},
                                   timeout=25)
                 return r.json()["choices"][0]["message"]["content"].strip() or None
@@ -200,7 +250,7 @@ class ChatAssistant:
             self.notify_admin(user, text, "សំណួរលុយ/Order" if money else "ស្នើជួប admin", key, force=True)
             return self._done(c, now)
         reply = self.faq_match(text); used_ai = False
-        if not reply and (self.groq or self.gemini):
+        if not reply and (self.groq or self.gemini or getattr(self, "openai_key", None)):
             reply = self.ai_reply(text); used_ai = bool(reply)
         if not reply:
             reply = self.state["cfg"].get("fallback") or TXT_FALLBACK
@@ -254,7 +304,7 @@ class ChatAssistant:
                 "ឆ្លើយ %d (AI %d) · បញ្ជូន admin %d · មិនឆ្លើយ (មិនមែន user) %d\nAI: %s") % (
             "⏸ ផ្អាក" if self.state["paused"] else "▶️ ដំណើរការ", "បាទ/ចាស" if c.get("only_users", True) else "ទេ (គ្រប់គ្នា)",
             len(self.state["connections"]), len(self.faq), s["replied"], s["ai"], s["handoff"], s.get("ignored", 0),
-            "Groq" if self.groq else ("Gemini" if self.gemini else "បិទ"))
+            "Groq" if self.groq else ("OpenAI" if getattr(self, "openai_key", None) else ("Gemini" if self.gemini else "បិទ (ដាក់ Key ក្នុង panel)")))
 
     def panel_kb(self):
         from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton as B
@@ -264,6 +314,9 @@ class ChatAssistant:
         kb.add(B("📋 FAQ", callback_data="ca:faq"), B("➕ បន្ថែម FAQ", callback_data="ca:addfaq"))
         kb.add(B("🏪 ព័ត៌មានហាង (AI)", callback_data="ca:info"), B("💬 សារ fallback", callback_data="ca:fallback"))
         kb.add(B("🙋 សារ admin", callback_data="ca:handoff"), B("💰 សារ លុយ/Order", callback_data="ca:money"))
+        kb.add(B("🔑 Groq Key", callback_data="ca:groq"), B("🔑 OpenAI Key", callback_data="ca:openai"))
+        kb.add(B("🌐 OpenAI Base", callback_data="ca:obase"), B("🧠 OpenAI Model", callback_data="ca:omodel"))
+        kb.add(B("🔑 Gemini Key", callback_data="ca:gemini"))
         kb.add(B("🔄 Refresh", callback_data="ca:home"))
         return kb
 
@@ -278,7 +331,12 @@ class ChatAssistant:
     def show_panel(self, chat_id):
         self.bot.send_message(chat_id, self.panel_text(), parse_mode="HTML", reply_markup=self.panel_kb())
 
-    PROMPTS = {"info": ("info", "🏪 ផ្ញើ <b>ព័ត៌មានហាង</b> ទាំងមូល (AI ប្រើតែអត្ថបទនេះ)។ កុំដាក់ key/លេខសម្ងាត់។"),
+    PROMPTS = {"groq": ("groq_key", "🔑 ផ្ញើ <b>Groq API Key</b>។ ផ្ញើ - ដើម្បីលុប។"),
+               "openai": ("openai_key", "🔑 ផ្ញើ <b>OpenAI-compatible API Key</b> (OpenAI/OpenRouter/xAI)។ ផ្ញើ - ដើម្បីលុប។"),
+               "obase": ("openai_base", "🌐 ផ្ញើ <b>Base URL</b> ឧ. https://api.openai.com/v1"),
+               "omodel": ("openai_model", "🧠 ផ្ញើ <b>Model</b> ឧ. gpt-4o-mini"),
+               "gemini": ("gemini_key", "🔑 ផ្ញើ <b>Gemini API Key</b>។ ផ្ញើ - ដើម្បីលុប។"),
+               "info": ("info", "🏪 ផ្ញើ <b>ព័ត៌មានហាង</b> ទាំងមូល (AI ប្រើតែអត្ថបទនេះ)។ កុំដាក់ key/លេខសម្ងាត់។"),
                "fallback": ("fallback", "💬 ផ្ញើសារ <b>fallback</b> (ពេល bot មិនយល់)។ ផ្ញើ - ដើម្បីប្រើលំនាំដើម។"),
                "handoff": ("handoff", "🙋 ផ្ញើសារដែលឆ្លើយពេលអតិថិជនសុំ admin។ ផ្ញើ - ដើម្បីប្រើលំនាំដើម។"),
                "money": ("money", "💰 ផ្ញើសារដែលឆ្លើយពេលអតិថិជនសួរអំពីលុយ/Order។ ផ្ញើ - ដើម្បីប្រើលំនាំដើម។"),
@@ -361,6 +419,8 @@ def install(bot, data_dir, is_admin, admin_id=0, is_user=None):
     if os.getenv("CHAT_ASSISTANT", "1").strip() == "0":
         return None
     ca = ChatAssistant(bot, data_dir, is_admin, admin_id, is_user)
+    global _INSTANCE
+    _INSTANCE = ca
 
     def _guard(fn):
         def w(*a):

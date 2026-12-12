@@ -1112,6 +1112,10 @@ if not INSTANCE_NAME:
         import chat_assistant as _chat_assistant
         _chat_assistant.install(bot, DATA_DIR, lambda _u: is_admin(_u), ADMIN_ID,
                                 lambda _u: str(_u) in users_db and not (users_db.get(str(_u)) or {}).get("banned"))
+        try:
+            _sync_ai_to_chat_assistant()
+        except Exception:
+            pass
     except Exception as _e:
         logger.warning("[chat_assistant] មិនអាចចាប់ផ្តើម: %s", _e)
 
@@ -6647,7 +6651,7 @@ def cb_ai_admin(call):
     action = (call.data or "").split(":", 1)[-1]
     if action == "toggle":
         ai_cfg["enabled"] = not bool(ai_cfg.get("enabled"))
-        _save(AI_CFG_FILE, ai_cfg)
+        _save(AI_CFG_FILE, ai_cfg); _sync_ai_to_chat_assistant()
         bot.answer_callback_query(call.id, "🟢 បើក" if ai_cfg["enabled"] else "🔴 បិទ")
         try:
             bot.edit_message_text(_ai_status_text(), uid, call.message.message_id,
@@ -6803,6 +6807,19 @@ def main_kb(uid=None):
 #  AI CHAT — Admin configures API; answer users who started the bot only
 #  No balance deduct, no order create
 # ═══════════════════════════════════════════════════════════
+
+def _sync_ai_to_chat_assistant():
+    """Push Admin AI Chat API keys into Chat Assistant (business account replies)."""
+    try:
+        import chat_assistant as _ca
+        ca = getattr(_ca, "_INSTANCE", None)
+        if ca is None:
+            return
+        if hasattr(ca, "apply_ai_cfg"):
+            ca.apply_ai_cfg(ai_cfg)
+    except Exception as e:
+        logger.debug("[ai] sync chat_assistant: %s", e)
+
 def _ai_ready():
     return bool(ai_cfg.get("enabled") and str(ai_cfg.get("api_key") or "").strip())
 
@@ -6819,7 +6836,8 @@ def _ai_status_text():
         f"Model: <code>{ai_cfg.get('model') or '—'}</code>\n"
         f"Max tokens: <code>{ai_cfg.get('max_tokens') or 500}</code>\n"
         "━━━━━━━━━━━━━━━━━━\n"
-        "• ឆ្លើយតប AI តែជាមួយ <b>user ដែលបាន /start</b>\n"
+        "• ឆ្លើយក្នុង <b>អាខោន Admin</b> (Telegram Business Chatbot)\n"
+        "• តែ <b>user ដែលបាន /start bot</b> · មិនឆ្លើយក្នុង chat bot ហាង\n"
         "• <b>មិន</b> ដាក់លុយ · <b>មិន</b> បង្កើត order\n"
         "• ប្រើ OpenAI-compatible API (OpenAI / Groq / OpenRouter / xAI …)"
     )
@@ -12759,13 +12777,13 @@ def handle_msg(message):
             waiting.pop(uid, None)
             if key in ("-", "clear", "លុប"):
                 ai_cfg["api_key"] = ""
-                _save(AI_CFG_FILE, ai_cfg)
+                _save(AI_CFG_FILE, ai_cfg); _sync_ai_to_chat_assistant()
                 bot.send_message(uid, "✅ លុប AI API Key ហើយ", reply_markup=admin_settings_kb())
                 return
             if len(key) < 8:
                 bot.send_message(uid, "❌ Key ខ្លីពេក — ផ្ញើម្តងទៀត ឬ ✕ Cancel", reply_markup=cancel_kb()); return
             ai_cfg["api_key"] = key
-            _save(AI_CFG_FILE, ai_cfg)
+            _save(AI_CFG_FILE, ai_cfg); _sync_ai_to_chat_assistant()
             bot.send_message(uid, "✅ <b>AI API Key រក្សាទុក!</b>", parse_mode="HTML", reply_markup=admin_settings_kb())
             return
         if step == "set_ai_base" or (isinstance(step, dict) and step.get("step") == "set_ai_base"):
@@ -12774,7 +12792,7 @@ def handle_msg(message):
             if not base.startswith("http"):
                 bot.send_message(uid, "❌ ត្រូវជា URL (https://…)", reply_markup=admin_settings_kb()); return
             ai_cfg["base_url"] = base
-            _save(AI_CFG_FILE, ai_cfg)
+            _save(AI_CFG_FILE, ai_cfg); _sync_ai_to_chat_assistant()
             bot.send_message(uid, f"✅ Base URL: <code>{base}</code>", parse_mode="HTML", reply_markup=admin_settings_kb())
             return
         if step == "set_ai_model" or (isinstance(step, dict) and step.get("step") == "set_ai_model"):
@@ -12783,7 +12801,7 @@ def handle_msg(message):
             if len(model) < 2:
                 bot.send_message(uid, "❌ Model មិនត្រឹមត្រូវ", reply_markup=admin_settings_kb()); return
             ai_cfg["model"] = model
-            _save(AI_CFG_FILE, ai_cfg)
+            _save(AI_CFG_FILE, ai_cfg); _sync_ai_to_chat_assistant()
             bot.send_message(uid, f"✅ Model: <code>{model}</code>", parse_mode="HTML", reply_markup=admin_settings_kb())
             return
         if step == "set_ai_prompt" or (isinstance(step, dict) and step.get("step") == "set_ai_prompt"):
@@ -12792,7 +12810,7 @@ def handle_msg(message):
             if len(prompt) < 5:
                 bot.send_message(uid, "❌ Prompt ខ្លីពេក", reply_markup=admin_settings_kb()); return
             ai_cfg["system_prompt"] = prompt[:4000]
-            _save(AI_CFG_FILE, ai_cfg)
+            _save(AI_CFG_FILE, ai_cfg); _sync_ai_to_chat_assistant()
             bot.send_message(uid, "✅ System prompt រក្សាទុក!", reply_markup=admin_settings_kb())
             return
         if step == "set_rielpay_key" or (isinstance(step, dict) and step.get("step") == "set_rielpay_key"):
@@ -13623,28 +13641,6 @@ def handle_msg(message):
             bot.send_message(uid, t(uid, "how_to_use"), parse_mode="HTML", reply_markup=main_kb(uid))
         return
 
-    # ── AI Chat: only users who started the bot (in users_db); no pay/order ──
-    if (
-        _ai_ready()
-        and str(uid) in users_db
-        and uid != ADMIN_ID
-        and uid not in sub_admins
-        and not waiting.get(uid)
-        and (text or "").strip()
-        and not (text or "").startswith("/")
-    ):
-        try:
-            bot.send_chat_action(uid, "typing")
-        except Exception:
-            pass
-        reply = _ai_chat_completion(text.strip(), uid=uid)
-        if reply:
-            try:
-                bot.send_message(uid, reply[:4000], reply_markup=main_kb(uid))
-            except Exception:
-                bot.send_message(uid, reply[:4000])
-            return
-        logger.warning("[ai] no reply for user %s", uid)
     bot.send_message(uid, t(uid, "fallback"), reply_markup=main_kb(uid))
 
 
