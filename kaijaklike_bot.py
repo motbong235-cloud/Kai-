@@ -1112,10 +1112,6 @@ if not INSTANCE_NAME:
         import chat_assistant as _chat_assistant
         _chat_assistant.install(bot, DATA_DIR, lambda _u: is_admin(_u), ADMIN_ID,
                                 lambda _u: str(_u) in users_db and not (users_db.get(str(_u)) or {}).get("banned"))
-        try:
-            _sync_ai_to_chat_assistant()
-        except Exception:
-            pass
     except Exception as _e:
         logger.warning("[chat_assistant] មិនអាចចាប់ផ្តើម: %s", _e)
 
@@ -6819,6 +6815,11 @@ def _sync_ai_to_chat_assistant():
             ca.apply_ai_cfg(ai_cfg)
     except Exception as e:
         logger.debug("[ai] sync chat_assistant: %s", e)
+
+try:
+    _sync_ai_to_chat_assistant()
+except Exception:
+    pass
 
 def _ai_ready():
     return bool(ai_cfg.get("enabled") and str(ai_cfg.get("api_key") or "").strip())
