@@ -13645,28 +13645,6 @@ def handle_msg(message):
                 bot.send_message(uid, reply[:4000])
             return
         logger.warning("[ai] no reply for user %s", uid)
-    # ── AI Chat: only users who started the bot (in users_db); no pay/order ──
-    if (
-        _ai_ready()
-        and str(uid) in users_db
-        and uid != ADMIN_ID
-        and uid not in sub_admins
-        and not waiting.get(uid)
-        and (text or "").strip()
-        and not (text or "").startswith("/")
-    ):
-        try:
-            bot.send_chat_action(uid, "typing")
-        except Exception:
-            pass
-        reply = _ai_chat_completion(text.strip(), uid=uid)
-        if reply:
-            try:
-                bot.send_message(uid, reply[:4000], reply_markup=main_kb(uid))
-            except Exception:
-                bot.send_message(uid, reply[:4000])
-            return
-        logger.warning("[ai] no reply for user %s", uid)
     bot.send_message(uid, t(uid, "fallback"), reply_markup=main_kb(uid))
 
 
