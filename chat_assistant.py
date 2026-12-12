@@ -109,8 +109,7 @@ class ChatAssistant:
             if cfg.get("system_prompt"):
                 c["system_prompt"] = str(cfg.get("system_prompt"))[:4000]
         # enabled=false → clear keys so assistant does not call AI
-        if "enabled" in cfg:
-            c["ai_enabled"] = bool(cfg.get("enabled"))     # ប៊ូតុង បើក/បិទ AI ក្នុង admin គ្រប់គ្រង assistant ផង
+        # (មិនយកប៊ូតុង បើក/បិទ AI របស់ admin ចម្បងមកបិទ assistant ទេ — ប្រើប៊ូតុង "🤖 AI" ក្នុង /ca ជំនួស)
         self._refresh_ai_keys()
         self.save(True)
 
@@ -278,7 +277,7 @@ class ChatAssistant:
             try: reply = self.price_lookup(text)
             except Exception: log.exception("price_lookup")
         reply = reply or self.faq_match(text)
-        if not reply and self.state["cfg"].get("ai_enabled", True) and (self.groq or self.gemini or getattr(self, "openai_key", None)):
+        if not reply and not self.state["cfg"].get("ai_off") and (self.groq or self.gemini or getattr(self, "openai_key", None)):
             reply = self.ai_reply(text); used_ai = bool(reply)
         if not reply:
             reply = self.state["cfg"].get("fallback") or TXT_FALLBACK
@@ -345,7 +344,7 @@ class ChatAssistant:
         kb.add(B("🔑 Groq Key", callback_data="ca:groq"), B("🔑 OpenAI Key", callback_data="ca:openai"))
         kb.add(B("🌐 OpenAI Base", callback_data="ca:obase"), B("🧠 OpenAI Model", callback_data="ca:omodel"))
         kb.add(B("🔑 Gemini Key", callback_data="ca:gemini"), B("🧪 តេស្ត AI", callback_data="ca:testai"))
-        kb.add(B("🔄 Refresh", callback_data="ca:home"))
+        kb.add(B("🤖 AI: " + ("OFF" if c.get("ai_off") else "ON"), callback_data="ca:aitoggle"), B("🔄 Refresh", callback_data="ca:home"))
         return kb
 
     def faq_kb(self):
@@ -386,6 +385,7 @@ class ChatAssistant:
                                   ("❌ AI មិនឆ្លើយ។ មូលហេតុ៖ " + ((self.last_ai_error or "មិនទាន់មាន API key")[:900])))
             return
         if a == "toggle": self.state["paused"] = not self.state["paused"]; self.save(True)
+        elif a == "aitoggle": self.state["cfg"]["ai_off"] = not self.state["cfg"].get("ai_off"); self.save(True)
         elif a == "onlyusers": self.state["cfg"]["only_users"] = not self.state["cfg"].get("only_users", True); self.save(True)
         elif a == "faq":
             edit("📋 <b>FAQ</b> (ចុចដើម្បីលុប)\n\n" + ("\n".join("%d. %s → %s" % (i + 1, ", ".join(r["keywords"][:4]), r["reply"][:40].replace("\n", " ")) for i, r in enumerate(self.faq[:40])) or "គ្មាន"), self.faq_kb())
