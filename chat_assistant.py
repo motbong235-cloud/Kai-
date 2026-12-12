@@ -114,11 +114,18 @@ class ChatAssistant:
         self.save(True)
 
     def _refresh_ai_keys(self):
-        """Admin cfg keys first, then env."""
+        """Admin cfg keys first, then env. ចាត់ប្រភេទ key តាម prefix ទោះដាក់ខុសប្រអប់ (AIza…=Gemini, gsk_…=Groq)។"""
         c = self.state.get("cfg") or {}
-        self.groq = (c.get("groq_key") or os.getenv("GROQ_API_KEY", "") or "").strip()
-        self.gemini = (c.get("gemini_key") or os.getenv("GEMINI_API_KEY", "") or "").strip()
-        self.openai_key = (c.get("openai_key") or os.getenv("OPENAI_API_KEY", "") or "").strip()
+        cands = [c.get("gemini_key"), c.get("groq_key"), c.get("openai_key"),
+                 os.getenv("GEMINI_API_KEY", ""), os.getenv("GROQ_API_KEY", ""), os.getenv("OPENAI_API_KEY", "")]
+        gem = groq = oai = ""
+        for k in cands:
+            k = (k or "").strip()
+            if not k or k.startswith("•"): continue
+            if k.startswith("AIza"): gem = gem or k
+            elif k.startswith("gsk_"): groq = groq or k
+            else: oai = oai or k
+        self.gemini, self.groq, self.openai_key = gem, groq, oai
         self.openai_base = (c.get("openai_base") or "https://api.openai.com/v1").strip().rstrip("/")
         self.openai_model = (c.get("openai_model") or "gpt-4o-mini").strip()
 
@@ -241,7 +248,7 @@ class ChatAssistant:
         name = ((getattr(user, "first_name", "") or "") + " " + (getattr(user, "last_name", "") or "")).strip() or "?"
         try:
             self.bot.send_message(self.admin_id, "🔔 %s\nអតិថិជន: %s %s\nID: %s\nសារ: %s\ntg://user?id=%s" % (
-                reason, name, uname, user.id, (text or "[មិនមែនអក្សរ]")[:500], user.id))
+                reason, name, uname, user.id, (text or "[មិនមែនអក្សរ]")[:1000], user.id))
         except Exception as e:
             log.warning("notify admin failed: %s", e)
 
@@ -281,7 +288,8 @@ class ChatAssistant:
             reply = self.ai_reply(text); used_ai = bool(reply)
         if not reply:
             reply = self.state["cfg"].get("fallback") or TXT_FALLBACK
-            self.notify_admin(user, text, "bot មិនអាចឆ្លើយ", key)
+            why = ("\n⚠️ AI បរាជ័យ៖\n" + self.last_ai_error[:600]) if (self.last_ai_error and (self.groq or self.gemini or self.openai_key)) else ""
+            self.notify_admin(user, (text or "") + why, "bot មិនអាចឆ្លើយ", key)
         if first and not reply.startswith("សួស្តី"): reply = "សួស្តី! 👋\n" + reply
         c["greeted"] = now
         self.send(chat_id, reply, conn_id)
