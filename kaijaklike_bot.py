@@ -1106,6 +1106,77 @@ class _GlobalExceptionHandler(telebot.ExceptionHandler):
 
 bot = telebot.TeleBot(BOT_TOKEN, parse_mode=None, exception_handler=_GlobalExceptionHandler())
 
+# ── Chat Assistant → ទិញ TikTok Khmer (ជ្រើស package → QR បង់ → ផ្ញើ Link) ──
+# ប្រើលំហូរដែលមានស្រាប់ទាំងអស់: _process_deposit (QR) + waiting["smm_link"] (បង្កើត Order)។
+_ca_pending = {}      # uid -> {"slug", "price", "ts"}
+
+def _ca_tt_packages():
+    """[(slug, label, price, description)] — TikTok Khmer ថេរ-តម្លៃ តាមលំដាប់តម្លៃ"""
+    out = []
+    for _slug, _s in list(smm_services.items()):
+        try:
+            if _s.get("flat_price") and _is_tiktok_khmer_service(_slug, _s):
+                out.append((_slug, _s.get("label", _slug), float(_s["flat_price"]), (_s.get("description") or "")))
+        except Exception:
+            continue
+    out.sort(key=lambda x: (x[2], x[1]))
+    return out
+
+def _ca_ask_link(uid, slug, price):
+    s = smm_services.get(slug) or {}
+    base = _smm_price_for_order(slug, 1)
+    final, disc_amt, pct = _apply_user_discount(uid, slug, base)
+    waiting[uid] = {"step": "smm_link", "slug": slug, "qty": 1, "price": final,
+                    "base_price": base, "discount_pct": pct, "discount_amt": disc_amt}
+    bot.send_message(uid,
+        f"✅ <b>លុយគ្រប់ហើយ!</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"🔗 <b>ឥឡូវផ្ញើ Link វីដេអូ TikTok:</b>\n"
+        f"📊 {s.get('label', slug)}\n💰 <b>${final:.2f}</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"⚠️ <b>សំខាន់!</b> បន្ទាប់ពី order:\n"
+        f"1️⃣ ចូល TikTok Inbox\n"
+        f"2️⃣ System notifications → Promote Assistant\n"
+        f"3️⃣ ចុច <b>Respond</b> → <b>Authorize</b> → <b>Confirm</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"📎 ឧ: <code>https://www.tiktok.com/@user/video/123</code>",
+        parse_mode="HTML", reply_markup=cancel_kb())
+
+def _ca_buy_start(uid, slug):
+    """ហៅពី Chat Assistant។ ត្រឡប់ "link" (លុយគ្រប់ → សុំ Link) | "qr" (បាន​ផ្ញើ QR) | None (បរាជ័យ)"""
+    s = smm_services.get(slug)
+    if not s or not s.get("flat_price") or not _is_tiktok_khmer_service(slug, s):
+        return None
+    if is_banned(uid):
+        return None
+    base = _smm_price_for_order(slug, 1)
+    price, _d, _p = _apply_user_discount(uid, slug, base)
+    _ca_pending[uid] = {"slug": slug, "price": price, "ts": time.time()}
+    have = float(bal(uid))
+    if have + 1e-9 >= price:
+        _ca_pending.pop(uid, None)
+        _ca_ask_link(uid, slug, price)
+        return "link"
+    need = round(price - have, 2)
+    bot.send_message(uid,
+        f"🛒 <b>{s.get('label', slug)}</b>\n💰 តម្លៃ: <b>${price:.2f}</b>"
+        + (f" · Balance: ${have:.2f} · ត្រូវបង់: <b>${need:.2f}</b>" if have > 0 else "")
+        + "\n⬇️ សូមស្កេន QR ខាងក្រោម។ បង់រួច ខ្ញុំនឹងសុំ <b>Link</b> ស្វ័យប្រវត្តិ។",
+        parse_mode="HTML")
+    _process_deposit(uid, str(uid), need, None)
+    return "qr"
+
+def _ca_after_deposit(uid):
+    """ហៅក្រោយ credit លុយ — បើមាន ការទិញរង់ចាំ ហើយលុយគ្រប់ → សុំ Link"""
+    pend = _ca_pending.get(uid)
+    if not pend:
+        return
+    if time.time() - pend.get("ts", 0) > 2 * 3600:
+        _ca_pending.pop(uid, None); return
+    if float(bal(uid)) + 1e-9 >= float(pend["price"]):
+        _ca_pending.pop(uid, None)
+        _ca_ask_link(uid, pend["slug"], pend["price"])
+
 # Chat Assistant (Telegram Business) — bot ចម្បងប៉ុណ្ណោះ; បិទដោយ CHAT_ASSISTANT=0
 if not INSTANCE_NAME:
     try:
@@ -1149,7 +1220,10 @@ if not INSTANCE_NAME:
 
         _chat_assistant.install(bot, DATA_DIR, lambda _u: is_admin(_u), ADMIN_ID,
                                 lambda _u: str(_u) in users_db and not (users_db.get(str(_u)) or {}).get("banned"),
-                                _ca_price_lookup)
+                                _ca_price_lookup,
+                                {"list": lambda: _ca_tt_packages(),
+                                 "start": lambda _u, _slug: _ca_buy_start(_u, _slug),
+                                 "bot_username": lambda: _bot_username()})
     except Exception as _e:
         logger.warning("[chat_assistant] មិនអាចចាប់ផ្តើម: %s", _e)
 
@@ -5545,6 +5619,10 @@ def _safe_confirm_deposit(dep_id, reference, paid_amount=None, source="poll", ad
             bot.send_message(uid, msg, parse_mode="HTML", reply_markup=main_kb(uid))
         except Exception as _e:
             logger.debug(f"[silent] {_e}")
+        try:
+            _ca_after_deposit(uid)
+        except Exception as _cae:
+            logger.warning(f"[chat_assistant] after_deposit: {_cae}")
         try:
             pnotify(
                 f"💰 <b>ដាក់លុយ ✅</b> ({source})\n👤 <code>{uid_str}</code>\n"

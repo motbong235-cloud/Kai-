@@ -43,6 +43,9 @@ TXT_FALLBACK = "សូមអភ័យទោស ខ្ញុំមិនទាន
 TXT_HANDOFF = "បានហើយ ✅ ខ្ញុំបានប្រាប់អ្នកគ្រប់គ្រងហើយ។ សូមរង់ចាំការឆ្លើយតបក្នុងពេលឆាប់ៗ។"
 TXT_MONEY = "សំណួរអំពីលុយ ឬ Order ខ្ញុំមិនអាចឆ្លើយបានទេ ✅ ខ្ញុំបានបញ្ជូនទៅអ្នកគ្រប់គ្រងហើយ។ សូមផ្ញើលេខ Order ID ឬរូបថតមកផង ហើយរង់ចាំការឆ្លើយតប។"
 PRICE_RE = re.compile(r"(តម្លៃ|ថ្លៃ|price|ប៉ុន្មាន|how much|cost|rate)", re.I)
+BUY_RE = re.compile(r"(tiktok\s*khmer|tik\s*tok\s*khmer|ទីកតុក\s*ខ្មែរ|tiktok\s*promote|promote)|((ចង់\s*)?(ទិញ|buy)[^\n]{0,30}(tiktok|tik tok|ទីកតុក))|((tiktok|tik tok|ទីកតុក)[^\n]{0,30}(ទិញ|buy|order))", re.I)
+CANCEL_RE = re.compile(r"^\s*(cancel|no|ទេ|បោះបង់|មិនយក|ឈប់)\s*$", re.I)
+BUY_TTL = 20 * 60
 HUMAN_RE = re.compile(r"(admin|អែតមីន|អ្នកគ្រប់គ្រង|ជួបមនុស្ស|\bhuman\b|ទាក់ទង\s*admin)", re.I)
 
 
@@ -69,12 +72,13 @@ def _load_json(path, default):
 
 
 class ChatAssistant:
-    def __init__(self, bot, data_dir, is_admin, admin_id=0, is_user=None, price_lookup=None):
+    def __init__(self, bot, data_dir, is_admin, admin_id=0, is_user=None, price_lookup=None, buy=None):
         self.bot, self.is_admin, self.admin_id = bot, is_admin, int(admin_id or 0)
         self.is_user = is_user or (lambda uid: True)
         self.wait = {}
         self.last_ai_error = ""
         self.price_lookup = price_lookup
+        self.buy = buy or {}
         self.state_file = os.path.join(data_dir, "chat_assistant_state.json")
         self.faq_file = os.path.join(data_dir, "chat_assistant_faq.json")
         self.info_file = os.path.join(data_dir, "chat_assistant_info.txt")
@@ -272,6 +276,14 @@ class ChatAssistant:
             self.notify_admin(user, None, "សារមិនមែនអក្សរ (រូប/ឯកសារ)", key)
             return self._done(c, now)
         self.typing(chat_id, conn_id)
+        if self.buy_enabled():
+            try:
+                if self.buy_choose(chat_id, user, text, c, conn_id, key):
+                    c["greeted"] = now; return self._done(c, now)
+                if BUY_RE.search(text) and not HUMAN_RE.search(text) and self.buy_begin(chat_id, c, conn_id):
+                    c["greeted"] = now; return self._done(c, now)
+            except Exception:
+                log.exception("buy flow")
         money = bool(MONEY_RE.search(text))
         if HUMAN_RE.search(text) or money:
             c["handoff_until"] = now + HANDOFF_SEC; self.state["stats"]["handoff"] += 1
@@ -295,6 +307,71 @@ class ChatAssistant:
         self.send(chat_id, reply, conn_id)
         if used_ai: self.state["stats"]["ai"] += 1
         self._done(c, now)
+
+
+    # ---- ទិញ TikTok Khmer ក្នុងឆាត (ជ្រើស package → QR → Link) — លំហូរទូទាត់ពិតប្រើកូដដែលមានស្រាប់ក្នុង bot
+    def buy_enabled(self):
+        return bool(self.state["cfg"].get("buy_on")) and bool(self.buy.get("list")) and bool(self.buy.get("start"))
+
+    def _pkg_lines(self, pk, idx=None):
+        out = []
+        for n, (slug, label, price, desc) in enumerate(pk, 1):
+            n = idx[n - 1] if idx else n
+            d = (desc or "").split("\n")[0].strip()
+            out.append("%d) %s — $%.2f%s" % (n, label.replace("🇰🇭", "").strip(), price, ("\n    " + d) if d else ""))
+        return "\n".join(out)
+
+    def buy_begin(self, chat_id, c, conn_id):
+        pk = self.buy["list"]()
+        if not pk: return False
+        c["buy"] = {"ts": time.time()}
+        self.send(chat_id, "🛒 TikTok Khmer — តើអ្នកចង់បាន package តម្លៃប៉ុន្មាន? សូមជ្រើសរើស៖\n\n" + self._pkg_lines(pk) +
+                  "\n\nឆ្លើយជា <លេខ> (ឧ. 2) ឬតម្លៃ (ឧ. 1.99)។ វាយ “ទេ” ដើម្បីបោះបង់។", conn_id)
+        return True
+
+    def buy_choose(self, chat_id, user, text, c, conn_id, key):
+        """True បើសារនេះត្រូវបានគ្រប់គ្រងដោយលំហូរទិញ"""
+        st = c.get("buy")
+        if not st: return False
+        if time.time() - st.get("ts", 0) > BUY_TTL:
+            c.pop("buy", None); return False
+        t = (text or "").strip()
+        if CANCEL_RE.match(t):
+            c.pop("buy", None); self.send(chat_id, "បានបោះបង់ ✅ បើចង់ទិញម្តងទៀត វាយ “ទិញ TikTok Khmer”។", conn_id); return True
+        pk = self.buy["list"]()
+        cand = st.get("cand") or list(range(1, len(pk) + 1))          # លេខ (1-based) ដែលកំពុងបង្ហាញ
+        m = re.fullmatch(r"\$?\s*(\d+(?:\.\d{1,2})?)\s*\$?", t)
+        if not m: return False                                        # មិនមែនជម្រើស → ឲ្យ logic ធម្មតាដំណើរការ
+        val = m.group(1); pick = None
+        if "." not in val and int(val) in cand:
+            pick = [int(val)]
+        if "." in val or pick is None:
+            f = float(val)
+            pick = [i for i in cand if abs(pk[i - 1][2] - f) < 0.005]
+        if not pick:
+            self.send(chat_id, "មិនមានជម្រើសនេះទេ។ សូមជ្រើសលេខ ឬតម្លៃក្នុងបញ្ជី ឬវាយ “ទេ”។\n\n" + self._pkg_lines([pk[i - 1] for i in cand], cand), conn_id); return True
+        if len(pick) > 1:
+            st["cand"] = pick
+            self.send(chat_id, "មាន package ច្រើនតម្លៃនេះ សូមជ្រើសលេខ៖\n\n" + self._pkg_lines([pk[i - 1] for i in pick], pick), conn_id); return True
+        slug, label, price, _d = pk[pick[0] - 1]
+        c.pop("buy", None)
+        try:
+            res = self.buy["start"](user.id, slug)
+        except Exception:
+            log.exception("buy start"); res = None
+        bu = ""
+        try: bu = "@" + self.buy["bot_username"]()
+        except Exception: bu = "@KaiJakLikeBot"
+        if res == "qr":
+            self.send(chat_id, "✅ បានជ្រើស៖ %s — $%.2f\n\n📲 ខ្ញុំបានផ្ញើ <b>QR ទូទាត់</b> ទៅក្នុង %s ហើយ។ សូមបើក %s ស្កេន QR ដើម្បីបង់។ ពេលបង់រួច bot នឹងសុំ <b>Link TikTok</b> របស់អ្នកដោយស្វ័យប្រវត្តិ។".replace("<b>", "").replace("</b>", "") % (label, price, bu, bu), conn_id)
+        elif res == "link":
+            self.send(chat_id, "✅ បានជ្រើស៖ %s — $%.2f\n\nលុយក្នុង Wallet របស់អ្នកគ្រប់គ្រាន់ហើយ។ សូមបើក %s ហើយផ្ញើ Link TikTok ដែល bot កំពុងសុំ។" % (label, price, bu), conn_id)
+        else:
+            self.send(chat_id, "សូមអភ័យទោស ខ្ញុំមិនអាចបង្កើតការទូទាត់បានទេ។ ខ្ញុំបានប្រាប់អ្នកគ្រប់គ្រងហើយ។", conn_id)
+            self.notify_admin(user, "ទិញ %s ($%.2f) — បង្កើតការទូទាត់មិនបាន" % (label, price), "ទិញ TikTok Khmer បរាជ័យ", key, force=True)
+            return True
+        self.notify_admin(user, "ជ្រើស %s ($%.2f) → %s" % (label, price, "QR" if res == "qr" else "មាន Balance"), "🛒 ទិញ TikTok Khmer", key, force=True)
+        return True
 
     # ---- business events
     def on_connection(self, bc):
@@ -352,7 +429,8 @@ class ChatAssistant:
         kb.add(B("🔑 Groq Key", callback_data="ca:groq"), B("🔑 OpenAI Key", callback_data="ca:openai"))
         kb.add(B("🌐 OpenAI Base", callback_data="ca:obase"), B("🧠 OpenAI Model", callback_data="ca:omodel"))
         kb.add(B("🔑 Gemini Key", callback_data="ca:gemini"), B("🧪 តេស្ត AI", callback_data="ca:testai"))
-        kb.add(B("🤖 AI: " + ("OFF" if c.get("ai_off") else "ON"), callback_data="ca:aitoggle"), B("🔄 Refresh", callback_data="ca:home"))
+        kb.add(B("🤖 AI: " + ("OFF" if c.get("ai_off") else "ON"), callback_data="ca:aitoggle"), B("🛒 ទិញ: " + ("ON" if c.get("buy_on") else "OFF"), callback_data="ca:buytoggle"))
+        kb.add(B("🔄 Refresh", callback_data="ca:home"))
         return kb
 
     def faq_kb(self):
@@ -394,6 +472,7 @@ class ChatAssistant:
             return
         if a == "toggle": self.state["paused"] = not self.state["paused"]; self.save(True)
         elif a == "aitoggle": self.state["cfg"]["ai_off"] = not self.state["cfg"].get("ai_off"); self.save(True)
+        elif a == "buytoggle": self.state["cfg"]["buy_on"] = not self.state["cfg"].get("buy_on"); self.save(True)
         elif a == "onlyusers": self.state["cfg"]["only_users"] = not self.state["cfg"].get("only_users", True); self.save(True)
         elif a == "faq":
             edit("📋 <b>FAQ</b> (ចុចដើម្បីលុប)\n\n" + ("\n".join("%d. %s → %s" % (i + 1, ", ".join(r["keywords"][:4]), r["reply"][:40].replace("\n", " ")) for i, r in enumerate(self.faq[:40])) or "គ្មាន"), self.faq_kb())
@@ -468,11 +547,11 @@ class ChatAssistant:
         return None
 
 
-def install(bot, data_dir, is_admin, admin_id=0, is_user=None, price_lookup=None):
+def install(bot, data_dir, is_admin, admin_id=0, is_user=None, price_lookup=None, buy=None):
     """ហៅម្តងក្រោយបង្កើត `bot` — ត្រូវហៅមុន handler ទូទៅ ដើម្បីឲ្យពាក្យបញ្ជា /ca_* ចាប់បាន។"""
     if os.getenv("CHAT_ASSISTANT", "1").strip() == "0":
         return None
-    ca = ChatAssistant(bot, data_dir, is_admin, admin_id, is_user, price_lookup)
+    ca = ChatAssistant(bot, data_dir, is_admin, admin_id, is_user, price_lookup, buy)
     global _INSTANCE
     _INSTANCE = ca
 
