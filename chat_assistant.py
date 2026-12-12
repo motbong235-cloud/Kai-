@@ -22,26 +22,25 @@ NOTIFY_EVERY_SEC = 600
 
 DEFAULT_FAQ = [
     {"keywords": ["សួស្តី", "សួរស្តី", "hello", "hi ", "hey", "ជម្រាបសួរ"],
-     "reply": "សួស្តី! 👋 ស្វាគមន៍មកកាន់ Kai JakLike។ សូមសួរអំពី តម្លៃ / របៀបបញ្ជាទិញ / របៀបបញ្ចូលលុយ ឬវាយ “admin” ដើម្បីជួបអ្នកគ្រប់គ្រង។"},
-    {"keywords": ["តម្លៃ", "price", "ប៉ុន្មាន", "how much", "ថ្លៃ"],
-     "reply": "តម្លៃសេវាទាំងអស់មើលបានក្នុង @KaiJakLikeBot (ចុច Services)។ តម្លៃអាចផ្លាស់ប្តូរតាមពេលវេលា។ ប្រាប់ខ្ញុំថាអ្នកចង់បានសេវាអ្វី។"},
-    {"keywords": ["បញ្ជាទិញ", "order", "របៀបទិញ", "ទិញយ៉ាងម៉េច", "how to order"],
-     "reply": "របៀបបញ្ជាទិញ៖\n1) បើក @KaiJakLikeBot\n2) បញ្ចូលលុយចូល Wallet តាម KHQR\n3) ជ្រើសសេវា → ដាក់ Link → បញ្ជាក់\nប្រព័ន្ធដំណើរការអូតូមាទិកបន្ទាប់ពីទូទាត់។"},
-    {"keywords": ["បញ្ចូលលុយ", "deposit", "top up", "topup", "khqr", "ទូទាត់", "បង់លុយ", "wallet"],
-     "reply": "បញ្ចូលលុយ៖ ក្នុង @KaiJakLikeBot ចុច Wallet/Deposit → ជ្រើសចំនួន → ស្កេន KHQR ដោយ ABA ឬធនាគារក្នុង Bakong។ បើបង់ហើយមិនទាន់ចូល សូមផ្ញើរូបថតវិក្កយបត្រ ឬវាយ “admin”។"},
-    {"keywords": ["យូរទេ", "ចូលពេលណា", "រយៈពេល", "how long", "delivery", "មិនទាន់ចូល"],
-     "reply": "ភាគច្រើនចូលក្នុងរយៈពេលខ្លី ប៉ុន្តែអាចយូរជាងនេះតាមសេវា។ បើយូរពេក សូមផ្ញើលេខ Order ID មក ឬវាយ “admin”។"},
-    {"keywords": ["refund", "សងលុយ", "ត្រឡប់លុយ", "ប្រាក់វិញ", "បាត់លុយ"],
-     "reply": "បើមានបញ្ហាលើការបញ្ជាទិញ សូមផ្ញើលេខ Order ID និងរូបថតមក។ អ្នកគ្រប់គ្រងនឹងពិនិត្យ ហើយប្រាប់លទ្ធផល។"},
+     "reply": "សួស្តី! 👋 ស្វាគមន៍មកកាន់ Kai JakLike។ សូមសួរអំពីសេវា ឬវាយ “admin” ដើម្បីជួបអ្នកគ្រប់គ្រង។"},
+    {"keywords": ["សេវា", "service", "like", "follow", "view"],
+     "reply": "សេវាទាំងអស់ និងព័ត៌មានលម្អិតមើលបានក្នុង @KaiJakLikeBot។ ប្រាប់ខ្ញុំថាអ្នកចង់បានសេវាអ្វី។"},
     {"keywords": ["អរគុណ", "thanks", "thank you", "អរគុន"],
      "reply": "អរគុណច្រើន! 🙏 បើមានអ្វីត្រូវការបន្ថែម សូមសួរបានគ្រប់ពេល។"},
 ]
+# FAQ លំនាំដើមជំនាន់ដំបូង (មាន លុយ/order) — ជំនួសដោយស្វ័យប្រវត្តិ លុះត្រាតែ admin មិនបានកែ
+_OLD_DEFAULT_KEY = {"សួស្តី", "តម្លៃ", "បញ្ជាទិញ", "បញ្ចូលលុយ", "យូរទេ", "refund", "អរគុណ"}
+# សំណួរអំពីលុយ/Order របស់អតិថិជន → bot មិនឆ្លើយខ្លួនឯង បញ្ជូនទៅ admin ភ្លាម
+MONEY_RE = re.compile(r"(លុយ|ប្រាក់|សមតុល្យ|balance|wallet|កាបូប|deposit|top\s*-?up|khqr|ទូទាត់|បង់|refund|"
+                      r"order|អ័រឌ័រ|ការបញ្ជា|បញ្ជាទិញ|ទិញ|invoice|វិក្កយបត្រ|មិនទាន់ចូល|ចូលពេលណា|យូរ|តម្លៃ|ថ្លៃ|price|ប៉ុន្មាន)", re.I)
 DEFAULT_INFO = """ឈ្មោះហាង: Kai JakLike (Telegram SMM shop, កម្ពុជា)
 Bot ហាង: @KaiJakLikeBot
-សេវា: SMM (Like/Follow/View...) — មើលតម្លៃក្នុង bot
-ការទូទាត់: បញ្ចូលលុយចូល Wallet តាម KHQR (ABA/Bakong)
-ច្បាប់: មិនសន្យាសងលុយ ឬបញ្ចុះតម្លៃដោយខ្លួនឯង។ បើមិនដឹង ឲ្យអតិថិជនវាយ “admin”។
+សេវា: SMM (Like/Follow/View...) — មើលក្នុង bot
+ច្បាប់: មិនប៉ះពាល់លុយ/Order/តម្លៃ។ សំណួរអំពីលុយ ឬ Order ឲ្យអតិថិជនវាយ “admin”។ បើមិនដឹង ក៏ឲ្យវាយ “admin”។
 """
+TXT_FALLBACK = "សូមអភ័យទោស ខ្ញុំមិនទាន់យល់សំណួរនេះទេ។ សូមសួរអំពីសេវា ឬវាយ “admin” ដើម្បីជួបអ្នកគ្រប់គ្រង។"
+TXT_HANDOFF = "បានហើយ ✅ ខ្ញុំបានប្រាប់អ្នកគ្រប់គ្រងហើយ។ សូមរង់ចាំការឆ្លើយតបក្នុងពេលឆាប់ៗ។"
+TXT_MONEY = "សំណួរអំពីលុយ ឬ Order ខ្ញុំមិនអាចឆ្លើយបានទេ ✅ ខ្ញុំបានបញ្ជូនទៅអ្នកគ្រប់គ្រងហើយ។ សូមផ្ញើលេខ Order ID ឬរូបថតមកផង ហើយរង់ចាំការឆ្លើយតប។"
 HUMAN_RE = re.compile(r"(admin|អែតមីន|អ្នកគ្រប់គ្រង|ជួបមនុស្ស|\bhuman\b|ទាក់ទង\s*admin)", re.I)
 
 
@@ -68,22 +67,29 @@ def _load_json(path, default):
 
 
 class ChatAssistant:
-    def __init__(self, bot, data_dir, is_admin, admin_id=0):
+    def __init__(self, bot, data_dir, is_admin, admin_id=0, is_user=None):
         self.bot, self.is_admin, self.admin_id = bot, is_admin, int(admin_id or 0)
+        self.is_user = is_user or (lambda uid: True)
+        self.wait = {}
         self.state_file = os.path.join(data_dir, "chat_assistant_state.json")
         self.faq_file = os.path.join(data_dir, "chat_assistant_faq.json")
         self.info_file = os.path.join(data_dir, "chat_assistant_info.txt")
         self.groq = os.getenv("GROQ_API_KEY", "").strip()
         self.gemini = os.getenv("GEMINI_API_KEY", "").strip()
-        self.state = {"connections": {}, "chats": {}, "paused": False, "stats": {"replied": 0, "ai": 0, "handoff": 0}}
+        self.state = {"connections": {}, "chats": {}, "paused": False, "stats": {"replied": 0, "ai": 0, "handoff": 0, "ignored": 0},
+                      "cfg": {"only_users": True, "fallback": "", "handoff": "", "money": ""}}
         self.faq, self.info, self._last_save = [], DEFAULT_INFO, 0.0
         self.load()
 
     # ---- storage
     def load(self):
         st = _load_json(self.state_file, None)
-        if isinstance(st, dict): self.state.update(st)
+        if isinstance(st, dict):
+            cfg = dict(self.state["cfg"]); cfg.update(st.get("cfg") or {}); stats = dict(self.state["stats"]); stats.update(st.get("stats") or {})
+            self.state.update(st); self.state["cfg"], self.state["stats"] = cfg, stats
         faq = _load_json(self.faq_file, None)
+        if isinstance(faq, list) and {(r.get("keywords") or [""])[0] for r in faq} == _OLD_DEFAULT_KEY:
+            faq = None                                   # ជំនាន់ដំបូងមិនបានកែ → ជំនួសដោយ default ថ្មី
         if not isinstance(faq, list) or not faq:
             faq = DEFAULT_FAQ
             _atomic_write(self.faq_file, json.dumps(faq, ensure_ascii=False, indent=2))
@@ -133,7 +139,7 @@ class ChatAssistant:
     def ai_reply(self, text):
         import requests
         prompt = ("អ្នកគឺជាជំនួយការឆាតរបស់ហាង។ ឆ្លើយជាភាសាខ្មែរ ខ្លី ច្បាស់ សុភាព (ក្រោម 5 ប្រយោគ)។ ប្រើតែព័ត៌មានខាងក្រោម។ "
-                  "បើមិនដឹង ឬជាបញ្ហាលុយ/ការសង/ការបញ្ចុះតម្លៃ កុំស្មាន ឬសន្យា ប្រាប់អតិថិជនឲ្យវាយ “admin”។\n\n=== ព័ត៌មានហាង ===\n" + self.info)
+                  "មិនត្រូវនិយាយអំពីលុយ តម្លៃ សមតុល្យ ឬ Order ឡើយ។ បើមិនដឹង កុំស្មាន ប្រាប់អតិថិជនឲ្យវាយ “admin”។\n\n=== ព័ត៌មានហាង ===\n" + self.info)
         try:
             if self.groq:
                 r = requests.post("https://api.groq.com/openai/v1/chat/completions",
@@ -174,6 +180,9 @@ class ChatAssistant:
     def handle_customer(self, chat_id, user, text, conn_id):
         key = "%s:%s" % (conn_id, chat_id); now = time.time(); c = self._chat(key)
         if self.state.get("paused"): return
+        if self.state["cfg"].get("only_users", True) and not self.is_user(user.id):
+            self.state["stats"]["ignored"] = self.state["stats"].get("ignored", 0) + 1
+            return                                       # មិនទាន់ធ្លាប់ប្រើ bot → មិនឆ្លើយ
         if now < c.get("owner_last", 0) + OWNER_QUIET_SEC: return
         if now < c.get("handoff_until", 0): return
         if len([t for t in c.get("replies", []) if now - t < 60]) >= MAX_REPLIES_PER_MIN: return
@@ -183,16 +192,18 @@ class ChatAssistant:
             self.notify_admin(user, None, "សារមិនមែនអក្សរ (រូប/ឯកសារ)", key)
             return self._done(c, now)
         self.typing(chat_id, conn_id)
-        if HUMAN_RE.search(text):
+        money = bool(MONEY_RE.search(text))
+        if HUMAN_RE.search(text) or money:
             c["handoff_until"] = now + HANDOFF_SEC; self.state["stats"]["handoff"] += 1
-            self.send(chat_id, "បានហើយ ✅ ខ្ញុំបានប្រាប់អ្នកគ្រប់គ្រងហើយ។ សូមរង់ចាំការឆ្លើយតបក្នុងពេលឆាប់ៗ។", conn_id)
-            self.notify_admin(user, text, "ស្នើជួប admin", key, force=True)
+            cfg = self.state["cfg"]
+            self.send(chat_id, (cfg.get("money") or TXT_MONEY) if money and not HUMAN_RE.search(text) else (cfg.get("handoff") or TXT_HANDOFF), conn_id)
+            self.notify_admin(user, text, "សំណួរលុយ/Order" if money else "ស្នើជួប admin", key, force=True)
             return self._done(c, now)
         reply = self.faq_match(text); used_ai = False
         if not reply and (self.groq or self.gemini):
             reply = self.ai_reply(text); used_ai = bool(reply)
         if not reply:
-            reply = "សូមអភ័យទោស ខ្ញុំមិនទាន់យល់សំណួរនេះទេ។ សូមសួរអំពី តម្លៃ / របៀបបញ្ជាទិញ / របៀបបញ្ចូលលុយ ឬវាយ “admin” ដើម្បីជួបអ្នកគ្រប់គ្រង។"
+            reply = self.state["cfg"].get("fallback") or TXT_FALLBACK
             self.notify_admin(user, text, "bot មិនអាចឆ្លើយ", key)
         if first and not reply.startswith("សួស្តី"): reply = "សួស្តី! 👋\n" + reply
         c["greeted"] = now
@@ -235,6 +246,88 @@ class ChatAssistant:
         text = getattr(m, "text", None) or getattr(m, "caption", None)
         self.handle_customer(m.chat.id, frm, text, conn_id)
 
+    # ---- admin panel (inline)
+    def panel_text(self):
+        s, c = self.state["stats"], self.state["cfg"]
+        return ("💬 <b>Chat Assistant</b>\n"
+                "សភាព: %s\nឆ្លើយតែ user ដែលធ្លាប់ប្រើ bot: %s\nConnections: %d · FAQ: %d\n"
+                "ឆ្លើយ %d (AI %d) · បញ្ជូន admin %d · មិនឆ្លើយ (មិនមែន user) %d\nAI: %s") % (
+            "⏸ ផ្អាក" if self.state["paused"] else "▶️ ដំណើរការ", "បាទ/ចាស" if c.get("only_users", True) else "ទេ (គ្រប់គ្នា)",
+            len(self.state["connections"]), len(self.faq), s["replied"], s["ai"], s["handoff"], s.get("ignored", 0),
+            "Groq" if self.groq else ("Gemini" if self.gemini else "បិទ"))
+
+    def panel_kb(self):
+        from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton as B
+        c = self.state["cfg"]; kb = InlineKeyboardMarkup(row_width=2)
+        kb.add(B("▶️ បន្ត" if self.state["paused"] else "⏸ ផ្អាក", callback_data="ca:toggle"),
+               B("👤 User only: " + ("ON" if c.get("only_users", True) else "OFF"), callback_data="ca:onlyusers"))
+        kb.add(B("📋 FAQ", callback_data="ca:faq"), B("➕ បន្ថែម FAQ", callback_data="ca:addfaq"))
+        kb.add(B("🏪 ព័ត៌មានហាង (AI)", callback_data="ca:info"), B("💬 សារ fallback", callback_data="ca:fallback"))
+        kb.add(B("🙋 សារ admin", callback_data="ca:handoff"), B("💰 សារ លុយ/Order", callback_data="ca:money"))
+        kb.add(B("🔄 Refresh", callback_data="ca:home"))
+        return kb
+
+    def faq_kb(self):
+        from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton as B
+        kb = InlineKeyboardMarkup(row_width=1)
+        for i, r in enumerate(self.faq[:40]):
+            kb.add(B("🗑 %d. %s" % (i + 1, ", ".join(r["keywords"][:3])[:40]), callback_data="ca:del:%d" % i))
+        kb.add(B("⬅️ ត្រឡប់", callback_data="ca:home"))
+        return kb
+
+    def show_panel(self, chat_id):
+        self.bot.send_message(chat_id, self.panel_text(), parse_mode="HTML", reply_markup=self.panel_kb())
+
+    PROMPTS = {"info": ("info", "🏪 ផ្ញើ <b>ព័ត៌មានហាង</b> ទាំងមូល (AI ប្រើតែអត្ថបទនេះ)។ កុំដាក់ key/លេខសម្ងាត់។"),
+               "fallback": ("fallback", "💬 ផ្ញើសារ <b>fallback</b> (ពេល bot មិនយល់)។ ផ្ញើ - ដើម្បីប្រើលំនាំដើម។"),
+               "handoff": ("handoff", "🙋 ផ្ញើសារដែលឆ្លើយពេលអតិថិជនសុំ admin។ ផ្ញើ - ដើម្បីប្រើលំនាំដើម។"),
+               "money": ("money", "💰 ផ្ញើសារដែលឆ្លើយពេលអតិថិជនសួរអំពីលុយ/Order។ ផ្ញើ - ដើម្បីប្រើលំនាំដើម។"),
+               "addfaq": ("faq_kw", "➕ ផ្ញើ <b>ពាក្យគន្លឹះ</b> (ញែកដោយ ,) ឧ. <code>ម៉ោងធ្វើការ, open</code>")}
+
+    def on_callback(self, call):
+        uid = call.from_user.id
+        if not self.is_admin(uid):
+            self.bot.answer_callback_query(call.id, "🚫"); return
+        parts = call.data.split(":"); a = parts[1] if len(parts) > 1 else "home"
+        chat_id, mid = call.message.chat.id, call.message.message_id
+        def edit(text, kb):
+            try: self.bot.edit_message_text(text, chat_id, mid, parse_mode="HTML", reply_markup=kb)
+            except Exception: self.bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
+        if a == "toggle": self.state["paused"] = not self.state["paused"]; self.save(True)
+        elif a == "onlyusers": self.state["cfg"]["only_users"] = not self.state["cfg"].get("only_users", True); self.save(True)
+        elif a == "faq":
+            edit("📋 <b>FAQ</b> (ចុចដើម្បីលុប)\n\n" + ("\n".join("%d. %s → %s" % (i + 1, ", ".join(r["keywords"][:4]), r["reply"][:40].replace("\n", " ")) for i, r in enumerate(self.faq[:40])) or "គ្មាន"), self.faq_kb())
+            self.bot.answer_callback_query(call.id); return
+        elif a == "del":
+            try: self.faq.pop(int(parts[2])); _atomic_write(self.faq_file, json.dumps(self.faq, ensure_ascii=False, indent=2))
+            except Exception: pass
+            edit("📋 <b>FAQ</b> (ចុចដើម្បីលុប)", self.faq_kb()); self.bot.answer_callback_query(call.id, "🗑"); return
+        elif a in self.PROMPTS:
+            step, msg = self.PROMPTS[a]; self.wait[uid] = [step, {}]
+            self.bot.answer_callback_query(call.id)
+            if a == "info": msg += "\n\nបច្ចុប្បន្ន:\n<code>%s</code>" % self.info[:1500].replace("<", "&lt;")
+            self.bot.send_message(chat_id, msg + "\n\n/cancel ដើម្បីបោះបង់", parse_mode="HTML"); return
+        edit(self.panel_text(), self.panel_kb()); self.bot.answer_callback_query(call.id)
+
+    def on_admin_text(self, m):
+        uid = m.from_user.id; step, data = self.wait[uid]; t = (m.text or "").strip()
+        if t.lower() in ("/cancel", "❌"):
+            self.wait.pop(uid, None); self.bot.send_message(uid, "បានបោះបង់"); return self.show_panel(uid)
+        cfgkey = {"fallback": "fallback", "handoff": "handoff", "money": "money"}
+        if step == "info":
+            self.info = t[:4000]; _atomic_write(self.info_file, self.info); done = "✅ បានរក្សាព័ត៌មានហាង"
+        elif step in cfgkey:
+            self.state["cfg"][cfgkey[step]] = "" if t == "-" else t[:1000]; self.save(True); done = "✅ បានរក្សា"
+        elif step == "faq_kw":
+            kw = [x.strip() for x in t.split(",") if x.strip()]
+            if not kw: self.bot.send_message(uid, "❌ ត្រូវមានពាក្យយ៉ាងតិច១"); return
+            self.wait[uid] = ["faq_reply", {"kw": kw}]; self.bot.send_message(uid, "✍️ ឥឡូវផ្ញើ <b>ចម្លើយ</b> សម្រាប់: " + ", ".join(kw), parse_mode="HTML"); return
+        elif step == "faq_reply":
+            self.faq.append({"keywords": data["kw"], "reply": t[:1500]}); _atomic_write(self.faq_file, json.dumps(self.faq, ensure_ascii=False, indent=2)); done = "✅ បានបន្ថែម FAQ (សរុប %d)" % len(self.faq)
+        else:
+            done = "?"
+        self.wait.pop(uid, None); self.bot.send_message(uid, done); self.show_panel(uid)
+
     # ---- admin commands
     def command(self, text):
         parts = text.strip().split(None, 1)
@@ -263,11 +356,11 @@ class ChatAssistant:
         return None
 
 
-def install(bot, data_dir, is_admin, admin_id=0):
+def install(bot, data_dir, is_admin, admin_id=0, is_user=None):
     """ហៅម្តងក្រោយបង្កើត `bot` — ត្រូវហៅមុន handler ទូទៅ ដើម្បីឲ្យពាក្យបញ្ជា /ca_* ចាប់បាន។"""
     if os.getenv("CHAT_ASSISTANT", "1").strip() == "0":
         return None
-    ca = ChatAssistant(bot, data_dir, is_admin, admin_id)
+    ca = ChatAssistant(bot, data_dir, is_admin, admin_id, is_user)
 
     def _guard(fn):
         def w(*a):
@@ -287,5 +380,18 @@ def install(bot, data_dir, is_admin, admin_id=0):
         if not is_admin(m.from_user.id): return
         out = ca.command(m.text or "")
         if out: bot.reply_to(m, out)
+    @bot.message_handler(func=lambda m: bool(m.from_user) and m.from_user.id in ca.wait and is_admin(m.from_user.id) and bool(getattr(m, "text", None)))
+    @_guard
+    def _wait(m): ca.on_admin_text(m)
+
+    @bot.message_handler(func=lambda m: bool(m.from_user) and bool(getattr(m, "text", None)) and is_admin(m.from_user.id)
+                         and (m.text.strip().split("@")[0].lower() == "/ca" or "Chat Assistant" in m.text))
+    @_guard
+    def _open(m): ca.show_panel(m.chat.id)
+
+    @bot.callback_query_handler(func=lambda c: (c.data or "").startswith("ca:"))
+    @_guard
+    def _cb(c): ca.on_callback(c)
+
     log.info("Chat Assistant ដំណើរការ (FAQ %d)", len(ca.faq))
     return ca

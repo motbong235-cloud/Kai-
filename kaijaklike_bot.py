@@ -1099,7 +1099,8 @@ bot = telebot.TeleBot(BOT_TOKEN, parse_mode=None, exception_handler=_GlobalExcep
 if not INSTANCE_NAME:
     try:
         import chat_assistant as _chat_assistant
-        _chat_assistant.install(bot, DATA_DIR, lambda _u: is_admin(_u), ADMIN_ID)
+        _chat_assistant.install(bot, DATA_DIR, lambda _u: is_admin(_u), ADMIN_ID,
+                                lambda _u: str(_u) in users_db and not (users_db.get(str(_u)) or {}).get("banned"))
     except Exception as _e:
         logger.warning("[chat_assistant] មិនអាចចាប់ផ្តើម: %s", _e)
 
@@ -6816,6 +6817,7 @@ def admin_settings_kb():
     kb.row(KeyboardButton("🏦 ABA PayWay Official", color="active"))
     kb.row(KeyboardButton("🔀 វិធីទូទាត់", color="progress"))
     kb.row(KeyboardButton("⏳ QR Cooldown", color="progress"))
+    kb.row(KeyboardButton("💬 Chat Assistant", color="progress"))
     if IS_MASTER:
         kb.row(KeyboardButton("📢 Force Subscribe", color="progress"))
         kb.row(KeyboardButton("🤖 Setup Order Bot", color="progress"),
