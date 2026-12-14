@@ -1632,7 +1632,7 @@ def _log_payment_startup():
 
 
 
-PAY_METHOD_LABELS = {"jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay", "payway": "🏦 ABA PayWay (Official)"}  # rielpay = user-facing ABA
+PAY_METHOD_LABELS = {"jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay", "payway": "🏦 ABA PayWay (Official)", "kqp": "💳 KHQR PAY"}  # rielpay = user-facing ABA
 
 def is_pay_method_enabled(method):
     """True បើ admin មិនទាន់បិទវិធីទូទាត់នេះទេ។
@@ -1658,6 +1658,8 @@ def _paytoggle_status_lines():
             configured = has_rielpay()
         elif method == "payway":
             configured = bool(_pw and _pw.is_ready())
+        elif method == "kqp":
+            configured = globals().get("has_kqp", lambda: False)()
         else:
             configured = has_khpay()
         on = is_pay_method_enabled(method)
