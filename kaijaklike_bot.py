@@ -420,6 +420,11 @@ RIELPAY_BASE_URL   = os.getenv("RIELPAY_BASE_URL", "https://rielpays.com").rstri
 RIELPAY_CREATE_URL = os.getenv("RIELPAY_CREATE_URL", f"{RIELPAY_BASE_URL}/v1/payments")
 RIELPAY_TIMEOUT    = int(os.getenv("RIELPAY_TIMEOUT", "35") or 35)
 
+# ── KHQRPay (khqrpay.dev) — KHQR gateway (Bearer key, POST /v1/payments) ──
+KHQRPAY_API_KEY    = os.getenv("KHQRPAY_API_KEY", "")
+KHQRPAY_BASE_URL   = os.getenv("KHQRPAY_BASE_URL", "https://khqrpay.dev").rstrip("/")
+KHQRPAY_TIMEOUT    = int(os.getenv("KHQRPAY_TIMEOUT", "35") or 35)
+
 # ── JLA Payway (payway.jlastore.com) — free wrapper over YOUR ABA PayWay link ──
 # Admin អាចបំពេញ link ក្នុង bot (Settings) — env JLA_ABA_DATA ជា fallback
 JLA_ABA_DATA       = os.getenv("JLA_ABA_DATA", "")
@@ -540,6 +545,7 @@ ABA_CFG_FILE    = _dpath("smm_aba.json")
 PAYWAY_CFG_FILE = _dpath("smm_payway.json")
 KHPAY_CFG_FILE  = _dpath("smm_khpay.json")
 RIELPAY_CFG_FILE = _dpath("smm_rielpay.json")
+KHQRPAY_CFG_FILE = _dpath("smm_khqrpay.json")
 JLA_CFG_FILE     = _dpath("smm_jla.json")  # {aba_data: "https://link.payway.com.kh/..."}
 WEBHOOK_CFG_FILE = _dpath("smm_webhook.json")
 PAYTOGGLE_CFG_FILE = _dpath("smm_paytoggle.json")   # បិទ/បើក វិធីទូទាត់ម្តងៗ (v13)
@@ -1480,9 +1486,10 @@ camrapid_cfg = _load(CAMRAPID_CFG_FILE, {"key": ""})            # live-editable 
 aba_cfg      = _load(ABA_CFG_FILE, {"key": "", "merchant_id": ""})  # live-editable ABA PayWay (KHMER SYSTEM) key/merchant
 khpay_cfg    = _load(KHPAY_CFG_FILE, {"key": "", "merchant_id": ""})
 rielpay_cfg  = _load(RIELPAY_CFG_FILE, {"key": ""})
+khqrpay_cfg  = _load(KHQRPAY_CFG_FILE, {"key": ""})
 jla_cfg      = _load(JLA_CFG_FILE, {"aba_data": ""})
 webhook_cfg  = _load(WEBHOOK_CFG_FILE, {"url": ""})              # live-editable CamRapidPay webhook URL
-paytoggle_cfg= _load(PAYTOGGLE_CFG_FILE, {"camrapid_enabled": False, "jla_enabled": True, "aba_enabled": True, "khpay_enabled": True, "rielpay_enabled": True})  # បិទ/បើក វិធីទូទាត់ (v13)
+paytoggle_cfg= _load(PAYTOGGLE_CFG_FILE, {"camrapid_enabled": False, "jla_enabled": True, "aba_enabled": True, "khpay_enabled": True, "rielpay_enabled": True, "khqrpay_enabled": True})  # បិទ/បើក វិធីទូទាត់ (v13)
 paytoggle_cfg["camrapid_enabled"] = False  # hard-disable CamRapidPay
 
 
@@ -1569,6 +1576,13 @@ def _effective_rielpay_key():
     """Runtime RielPay key: bot admin setting first, then env."""
     return (rielpay_cfg.get("key") or RIELPAY_API_KEY or "").strip()
 
+def _effective_khqrpay_key():
+    """Runtime KHQRPay key: bot admin setting first, then env."""
+    return (khqrpay_cfg.get("key") or KHQRPAY_API_KEY or "").strip()
+
+def has_khqrpay():
+    return bool(_effective_khqrpay_key())
+
 def has_rielpay():
     """True if RielPay API key is configured (rielpays.com)."""
     return bool(_effective_rielpay_key())
@@ -1613,6 +1627,7 @@ def _log_payment_startup():
                 or (has_aba_payway() and is_pay_method_enabled("aba"))
                 or (has_khpay() and is_pay_method_enabled("khpay"))
                 or (has_rielpay() and is_pay_method_enabled("rielpay"))
+                or (has_khqrpay() and is_pay_method_enabled("khqrpay"))
             )
             if not any_ok:
                 try:
@@ -1632,7 +1647,7 @@ def _log_payment_startup():
 
 
 
-PAY_METHOD_LABELS = {"jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay", "payway": "🏦 ABA PayWay (Official)", "kqp": "💳 KHQR PAY"}  # rielpay = user-facing ABA
+PAY_METHOD_LABELS = {"jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay", "khqrpay": "💠 KHQRPay", "payway": "🏦 ABA PayWay (Official)", "kqp": "💳 KHQR PAY"}  # rielpay = user-facing ABA
 
 def is_pay_method_enabled(method):
     """True បើ admin មិនទាន់បិទវិធីទូទាត់នេះទេ។
@@ -1656,6 +1671,8 @@ def _paytoggle_status_lines():
             configured = has_aba_payway()
         elif method == "rielpay":
             configured = has_rielpay()
+        elif method == "khqrpay":
+            configured = has_khqrpay()
         elif method == "payway":
             configured = bool(_pw and _pw.is_ready())
         elif method == "kqp":
@@ -4845,7 +4862,7 @@ def _build_qr_image(qr_string, amount=None, ref=None, label=None, subtitle=None,
     """Render ABA-style KHQR card via shopbot khqr_card.render_card."""
     try:
         # label/subtitle only if not generic payment method names
-        _skip = {"aba payway", "khpay", "rielpay", "khqr", "aba", "payway"}
+        _skip = {"aba payway", "khpay", "rielpay", "khqrpay", "khqr", "aba", "payway"}
         _lab = (label or "").strip()
         _sub = (subtitle or "").strip()
         if _lab.lower() in _skip:
@@ -5775,6 +5792,10 @@ def _send_deposit_qr(uid, amount, promo_code=None, label="💸 ដាក់ល�
         _send_deposit_qr_jla(uid, amount, promo_code_name=promo_code_name, bonus=bonus,
                              promo_bonus=promo_bonus, auto_bonus=auto_bonus)
         return
+    if method == "khqrpay":
+        _send_deposit_qr_khqrpay(uid, amount, promo_code_name=promo_code_name, bonus=bonus,
+                                 promo_bonus=promo_bonus, auto_bonus=auto_bonus)
+        return
     if method == "rielpay":
         _send_deposit_qr_rielpay(uid, amount, promo_code_name=promo_code_name, bonus=bonus,
                                  promo_bonus=promo_bonus, auto_bonus=auto_bonus)
@@ -6368,6 +6389,164 @@ def _send_deposit_qr_rielpay(uid, amount, promo_code_name=None, bonus=0.0, promo
         logger.error(f"[rielpay] watch start: {e}")
 
 
+_last_khqrpay_error = ""
+
+def _khqrpay_create(uid, amount, description="Deposit"):
+    """POST https://khqrpay.dev/v1/payments — Bearer key (kp_live_… / kp_test_…)."""
+    global _last_khqrpay_error
+    key = _effective_khqrpay_key()
+    if not key:
+        _last_khqrpay_error = "KHQRPAY_API_KEY មិនបានកំណត់"
+        return None
+    try:
+        import uuid as _uuid
+        idem = f"kai-{uid}-{int(time.time())}-{_uuid.uuid4().hex[:8]}"
+        r = http.post(
+            f"{KHQRPAY_BASE_URL}/v1/payments",
+            json={
+                "amount": round(float(amount), 2),
+                "currency": "USD",
+                "reference_id": f"kai-{uid}-{int(time.time())}",
+                "metadata": {"uid": str(uid), "source": "kai_bot", "note": str(description)[:120]},
+            },
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "Idempotency-Key": idem,
+                "User-Agent": "KaiBot-KHQRPay/1.0",
+            },
+            timeout=(10, KHQRPAY_TIMEOUT),
+        )
+        try:
+            data = r.json()
+        except Exception:
+            _last_khqrpay_error = f"HTTP {r.status_code} non-JSON: {(r.text or '')[:180]}"
+            return None
+        if r.status_code >= 400:
+            _last_khqrpay_error = f"HTTP {r.status_code}: {str(data)[:220]}"
+            return None
+        if isinstance(data, dict) and isinstance(data.get("data"), dict):
+            data = data["data"]
+        if data.get("id") and (data.get("qr_string") or data.get("checkout_url")):
+            return data
+        _last_khqrpay_error = f"unexpected response: {str(data)[:220]}"
+        return None
+    except Exception as e:
+        _last_khqrpay_error = f"{type(e).__name__}: {e}"
+        logger.error(f"[khqrpay_create] {e}")
+        return None
+
+
+def _khqrpay_check(payment_id) -> bool:
+    """GET /v1/payments/{id} — paid when status == paid."""
+    key = _effective_khqrpay_key()
+    if not key or not payment_id:
+        return False
+    try:
+        r = http.get(
+            f"{KHQRPAY_BASE_URL}/v1/payments/{payment_id}",
+            headers={"Authorization": f"Bearer {key}", "Accept": "application/json",
+                     "User-Agent": "KaiBot-KHQRPay/1.0"},
+            timeout=15,
+        )
+        data = r.json()
+        if isinstance(data, dict) and isinstance(data.get("data"), dict):
+            data = data["data"]
+        return str(data.get("status") or "").lower() == "paid"
+    except Exception as e:
+        logger.debug(f"[khqrpay_check] {e}")
+        return False
+
+
+def _send_deposit_qr_khqrpay(uid, amount, promo_code_name=None, bonus=0.0, promo_bonus=0.0, auto_bonus=0.0):
+    """Create a KHQRPay KHQR and send it to the user — auto-credit when paid."""
+    uid_str = str(uid)
+    _gen_msg = None
+    try:
+        _gen_msg = bot.send_message(uid, "⏳ <b>កំពុងបង្កើត QR (KHQR)...</b>", parse_mode="HTML")
+    except Exception:
+        pass
+
+    data = _khqrpay_create(uid, amount, description=f"Kai deposit uid={uid}")
+    if _gen_msg:
+        try: bot.delete_message(uid, _gen_msg.message_id)
+        except Exception: pass
+    if not data:
+        err = globals().get("_last_khqrpay_error") or "unknown"
+        bot.send_message(uid, "⚠️ <b>មិនអាចបង្កើត QR (KHQR) បានទេ</b>\n"
+                              "សូមទាក់ទង Admin ឬព្យាយាមម្តងទៀត។", parse_mode="HTML")
+        try:
+            pnotify(f"⚠️ <b>KHQRPay QR បរាជ័យ</b>\n👤 <code>{uid_str}</code> — ${amount:.2f}\n"
+                    f"🔎 <code>{_tg_escape(str(err), 350)}</code>")
+        except Exception:
+            pass
+        return
+
+    payment_id = str(data.get("id") or "")
+    qr_string = data.get("qr_string") or ""
+    reference = payment_id or f"KP{uid}_{int(time.time())}"
+    dep_id = f"dep_{uid}_{int(time.time())}"
+    smm_deps[dep_id] = {
+        "uid": uid_str, "amount": amount, "status": "pending",
+        "bonus": bonus, "promo_bonus": promo_bonus, "auto_bonus": auto_bonus,
+        "promo": promo_code_name or "", "reference": reference,
+        "payment_url": data.get("checkout_url") or "", "method": "khqrpay",
+        "created_ts": time.time(),
+    }
+    _save(SMM_DEP_FILE, smm_deps)
+
+    bonus_bits = []
+    if promo_bonus > 0:
+        bonus_bits.append(f"🎟️ Promo Bonus: <b>+${promo_bonus:.2f}</b>")
+    if auto_bonus > 0:
+        bonus_bits.append(f"🎁 Auto Bonus: <b>+${auto_bonus:.2f}</b>")
+    bonus_txt = ("\n" + "\n".join(bonus_bits)) if bonus_bits else ""
+    ref_short = reference[-14:] if len(reference) > 14 else reference
+    caption = (
+        f"💠 <b>ដាក់លុយ — KHQR</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"💰 ចំនួន: <b>${amount:.2f}</b>{bonus_txt}\n"
+        f"🔖 Ref: <code>{ref_short}</code>\n"
+        f"⏱ ផុតកំណត់: ~10 នាទី\n━━━━━━━━━━━━━━━━━━\n"
+        f"📱 ស្កេនជាមួយ ABA, ACLEDA, Wing ឬធនាគារណាមួយ\n"
+        f"✅ បង់រួច Balance ចូលស្វ័យប្រវត្តិ"
+    )
+
+    photo_sent = False
+    if qr_string:
+        try:
+            fn = globals().get("build_qr_image") or globals().get("_build_qr_image")
+            if fn:
+                buf = fn(qr_string, amount=amount, ref=ref_short, label=None)
+            else:
+                import qrcode as _qr
+                buf = io.BytesIO(); _qr.make(qr_string).save(buf, format="PNG")
+            if hasattr(buf, "seek"):
+                buf.seek(0)
+            bot.send_photo(uid, buf, caption=caption, parse_mode="HTML")
+            photo_sent = True
+        except Exception as e:
+            logger.warning(f"[khqrpay] qr: {e}")
+    if not photo_sent:
+        url = data.get("checkout_url") or ""
+        kb = None
+        if url.startswith("http"):
+            kb = InlineKeyboardMarkup()
+            kb.add(InlineKeyboardButton("💠 បង់ប្រាក់ (KHQR)", url=url))
+        bot.send_message(uid, caption, parse_mode="HTML", reply_markup=kb)
+
+    try:
+        pnotify(f"🆕 <b>KHQRPay QR</b>\n👤 <code>{uid_str}</code> — ${amount:.2f}\n🔖 <code>{reference}</code>")
+    except Exception:
+        pass
+    try:
+        import threading as _th
+        _th.Thread(target=_watch_deposit, args=(uid, uid_str, dep_id, amount, reference),
+                   kwargs={"checker": _khqrpay_check}, daemon=True).start()
+    except Exception as e:
+        logger.error(f"[khqrpay] watch start: {e}")
+
+
 def _send_deposit_qr_khpay(uid, amount, promo_code_name=None, bonus=0.0, promo_bonus=0.0, auto_bonus=0.0):
     """Create payment via KHPAY → QR + ប៊ូតុងបើក ABA Mobile.
     Telegram មិនទទួល abamobilebank:// ជា button URL — ប្រើ HTTPS /open-aba
@@ -6584,6 +6763,7 @@ def _process_deposit(uid, uid_str, amount, promo_code=None, method=None):
     aba_ok      = has_aba_payway() and is_pay_method_enabled("aba")
     khpay_ok    = has_khpay() and is_pay_method_enabled("khpay")
     rielpay_ok  = has_rielpay() and is_pay_method_enabled("rielpay")
+    khqrpay_ok  = has_khqrpay() and is_pay_method_enabled("khqrpay")
     jla_ok      = has_jla() and is_pay_method_enabled("jla")
     payway_ok   = payway_usable_for(uid) and is_pay_method_enabled("payway")
     # Clone កំណត់ pay_method តែមួយ → ចូលចិត្ត method នោះ ប៉ុន្តែបើមិន ready រក fallback
@@ -6611,6 +6791,7 @@ def _process_deposit(uid, uid_str, amount, promo_code=None, method=None):
         if aba_ok:      available.append(("aba", "💳 ABA PayWay · Auto QR", "primary"))
         if khpay_ok:    available.append(("khpay", "💠 KHPAY · Auto QR", "progress"))
         if rielpay_ok:  available.append(("rielpay", "💳 ABA PayWay · Auto QR", "primary"))
+        if khqrpay_ok:  available.append(("khqrpay", "💠 KHQRPay · Auto QR", "progress"))
         if payway_ok:   available.append(("payway", "🏦 ABA PayWay Official · KHQR", "active"))
         try:
             if manual_qr_cfg.get("enabled") and (manual_qr_cfg.get("photo_id") or manual_qr_cfg.get("photo_path")):
@@ -6849,6 +7030,26 @@ def cb_set_rielpay(call):
             "➖ ផ្ញើ <code>-</code> ដើម្បីលុប",
             parse_mode="HTML",
         )
+        return
+
+@bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("set_khqrpay:"))
+def cb_set_khqrpay(call):
+    uid = call.message.chat.id
+    if uid != ADMIN_ID:
+        bot.answer_callback_query(call.id, "🚫"); return
+    action = call.data.split(":", 1)[1]
+    if action == "clear":
+        khqrpay_cfg["key"] = ""
+        _save(KHQRPAY_CFG_FILE, khqrpay_cfg)
+        bot.answer_callback_query(call.id, "✅ លុប Key ហើយ")
+        bot.send_message(uid, "✅ KHQRPay Key លុបហើយ", reply_markup=admin_settings_kb())
+        return
+    if action == "edit":
+        waiting[uid] = "set_khqrpay_key"
+        bot.answer_callback_query(call.id)
+        bot.send_message(uid, "🔑 <b>ផ្ញើ KHQRPay Secret Key</b>\n"
+                              "ចាប់ផ្តើមដោយ <code>kp_live_</code> ឬ <code>kp_test_</code>\n"
+                              "➖ ផ្ញើ <code>-</code> ដើម្បីលុប", parse_mode="HTML")
         return
 
 @bot.callback_query_handler(func=lambda c: c.data.startswith("paytoggle:"))
@@ -7111,7 +7312,8 @@ def admin_settings_kb():
            KeyboardButton("💠 KHPAY Key", color="progress"))
     kb.row(KeyboardButton("💳 JLA Payway (ABA link)", color="active"),
            KeyboardButton("🔑 RielPay API (ABA)", color="progress"))
-    kb.row(KeyboardButton("🏦 ABA PayWay Official", color="active"))
+    kb.row(KeyboardButton("🏦 ABA PayWay Official", color="active"),
+           KeyboardButton("💠 KHQRPay Key", color="progress"))
     kb.row(KeyboardButton("🔀 វិធីទូទាត់", color="progress"))
     kb.row(KeyboardButton("⏳ QR Cooldown", color="progress"))
     kb.row(KeyboardButton("💬 Chat Assistant", color="progress"))
@@ -12711,6 +12913,22 @@ def handle_msg(message):
         if text == "🤖 AI Chat API":
             bot.send_message(uid, _ai_status_text(), parse_mode="HTML", reply_markup=_ai_admin_kb())
             return
+        if text == "💠 KHQRPay Key":
+            if uid != ADMIN_ID:
+                bot.send_message(uid, "🚫 Master Admin only!", reply_markup=sub_admin_kb()); return
+            cur = _effective_khqrpay_key()
+            masked = (cur[:8] + "..." + cur[-4:]) if len(cur) > 12 else (("*" * len(cur)) if cur else "(មិនទាន់កំណត់)")
+            kb2 = InlineKeyboardMarkup()
+            kb2.add(InlineKeyboardButton("✏️ បំពេញ / ប្តូរ Key", callback_data="set_khqrpay:edit", color="progress"))
+            kb2.add(InlineKeyboardButton("🗑 លុប Key", callback_data="set_khqrpay:clear", color="danger"))
+            bot.send_message(uid,
+                "💠 <b>KHQRPay (khqrpay.dev)</b>\n━━━━━━━━━━━━━━━━━━\n"
+                f"🔑 Key: <code>{masked}</code>\n"
+                "📌 យក Secret Key ពី Dashboard (<code>kp_live_...</code>)\n"
+                "⚠️ កុំផ្ញើ key ក្នុង group/chat ផ្សេង — ផ្ញើតែក្នុង bot នេះ\n"
+                "🔀 បើក/បិទ នៅ «វិធីទូទាត់»",
+                parse_mode="HTML", reply_markup=kb2); return
+
         if text == "🔑 RielPay API (ABA)":
             if uid != ADMIN_ID:
                 bot.send_message(uid, "🚫 Master Admin only!", reply_markup=sub_admin_kb()); return
@@ -12931,6 +13149,26 @@ def handle_msg(message):
             ai_cfg["system_prompt"] = prompt[:4000]
             _save(AI_CFG_FILE, ai_cfg); _sync_ai_to_chat_assistant()
             bot.send_message(uid, "✅ System prompt រក្សាទុក!", reply_markup=admin_settings_kb())
+            return
+        if step == "set_khqrpay_key":
+            waiting.pop(uid, None)
+            k = text.strip()
+            try: bot.delete_message(uid, message.message_id)
+            except Exception: pass
+            if k == "-":
+                khqrpay_cfg["key"] = ""
+                _save(KHQRPAY_CFG_FILE, khqrpay_cfg)
+                bot.send_message(uid, "✅ KHQRPay Key លុបហើយ!", reply_markup=admin_settings_kb())
+            elif len(k) < 12:
+                bot.send_message(uid, "❌ Key ខ្លីពេក!", reply_markup=admin_settings_kb())
+            else:
+                khqrpay_cfg["key"] = k
+                _save(KHQRPAY_CFG_FILE, khqrpay_cfg)
+                mode = "TEST" if k.startswith("kp_test_") else "LIVE"
+                bot.send_message(uid, f"✅ <b>KHQRPay Key រក្សាទុក!</b> ({mode})\n"
+                                      f"🔑 <code>{k[:8]}...{k[-4:]}</code>\n"
+                                      "បើកវិធីនៅ «🔀 វិធីទូទាត់» បើនៅបិទ",
+                                 parse_mode="HTML", reply_markup=admin_settings_kb())
             return
         if step == "set_rielpay_key" or (isinstance(step, dict) and step.get("step") == "set_rielpay_key"):
             waiting.pop(uid, None)
@@ -14040,6 +14278,7 @@ def cmd_pay_debug(message):
         f"CamRapid: {'✅' if cam else '❌'} key | toggle={'ON' if is_pay_method_enabled('camrapid') else 'OFF'}\n"
         f"ABA: {'✅' if aba else '❌'} key | toggle={'ON' if is_pay_method_enabled('aba') else 'OFF'}\n"
         f"KHPAY: {'✅' if khp else '❌'} key | toggle={'ON' if is_pay_method_enabled('khpay') else 'OFF'}\n"
+        f"KHQRPay: {'✅' if has_khqrpay() else '❌'} key | toggle={'ON' if is_pay_method_enabled('khqrpay') else 'OFF'}\n"
         f"RielPay: {'✅' if has_rielpay() else '❌'} key | toggle={'ON' if is_pay_method_enabled('rielpay') else 'OFF'}\n"
         f"KHPAY merchant: <code>{_effective_khpay_merchant() or '(default)'}</code>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
