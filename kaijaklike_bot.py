@@ -1647,7 +1647,7 @@ def _log_payment_startup():
 
 
 
-PAY_METHOD_LABELS = {"jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay", "khqrpay": "💠 KHQRPay", "payway": "🏦 ABA PayWay (Official)", "kqp": "💳 KHQR PAY"}  # rielpay = user-facing ABA
+PAY_METHOD_LABELS = {"jla": "💳 JLA Payway (ABA link)", "aba": "💳 ABA PayWay (KS)", "khpay": "💠 KHPAY", "rielpay": "💳 ABA PayWay", "khqrpay": "💳 ABA PayWay (KHQRPay)", "payway": "🏦 ABA PayWay (Official)", "kqp": "💳 KHQR PAY"}  # rielpay = user-facing ABA
 
 def is_pay_method_enabled(method):
     """True បើ admin មិនទាន់បិទវិធីទូទាត់នេះទេ។
@@ -6464,7 +6464,7 @@ def _send_deposit_qr_khqrpay(uid, amount, promo_code_name=None, bonus=0.0, promo
     uid_str = str(uid)
     _gen_msg = None
     try:
-        _gen_msg = bot.send_message(uid, "⏳ <b>កំពុងបង្កើត QR (KHQR)...</b>", parse_mode="HTML")
+        _gen_msg = bot.send_message(uid, "⏳ <b>កំពុងបង្កើត QR (ABA PayWay)...</b>", parse_mode="HTML")
     except Exception:
         pass
 
@@ -6474,7 +6474,7 @@ def _send_deposit_qr_khqrpay(uid, amount, promo_code_name=None, bonus=0.0, promo
         except Exception: pass
     if not data:
         err = globals().get("_last_khqrpay_error") or "unknown"
-        bot.send_message(uid, "⚠️ <b>មិនអាចបង្កើត QR (KHQR) បានទេ</b>\n"
+        bot.send_message(uid, "⚠️ <b>មិនអាចបង្កើត QR (ABA PayWay) បានទេ</b>\n"
                               "សូមទាក់ទង Admin ឬព្យាយាមម្តងទៀត។", parse_mode="HTML")
         try:
             pnotify(f"⚠️ <b>KHQRPay QR បរាជ័យ</b>\n👤 <code>{uid_str}</code> — ${amount:.2f}\n"
@@ -6504,7 +6504,7 @@ def _send_deposit_qr_khqrpay(uid, amount, promo_code_name=None, bonus=0.0, promo
     bonus_txt = ("\n" + "\n".join(bonus_bits)) if bonus_bits else ""
     ref_short = reference[-14:] if len(reference) > 14 else reference
     caption = (
-        f"💠 <b>ដាក់លុយ — KHQR</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"💳 <b>ដាក់លុយ — ABA PayWay</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"💰 ចំនួន: <b>${amount:.2f}</b>{bonus_txt}\n"
         f"🔖 Ref: <code>{ref_short}</code>\n"
         f"⏱ ផុតកំណត់: ~10 នាទី\n━━━━━━━━━━━━━━━━━━\n"
@@ -6532,11 +6532,11 @@ def _send_deposit_qr_khqrpay(uid, amount, promo_code_name=None, bonus=0.0, promo
         kb = None
         if url.startswith("http"):
             kb = InlineKeyboardMarkup()
-            kb.add(InlineKeyboardButton("💠 បង់ប្រាក់ (KHQR)", url=url))
+            kb.add(InlineKeyboardButton("💳 បង់ប្រាក់ (ABA PayWay)", url=url))
         bot.send_message(uid, caption, parse_mode="HTML", reply_markup=kb)
 
     try:
-        pnotify(f"🆕 <b>KHQRPay QR</b>\n👤 <code>{uid_str}</code> — ${amount:.2f}\n🔖 <code>{reference}</code>")
+        pnotify(f"🆕 <b>ABA PayWay QR (KHQRPay)</b>\n👤 <code>{uid_str}</code> — ${amount:.2f}\n🔖 <code>{reference}</code>")
     except Exception:
         pass
     try:
@@ -6791,7 +6791,7 @@ def _process_deposit(uid, uid_str, amount, promo_code=None, method=None):
         if aba_ok:      available.append(("aba", "💳 ABA PayWay · Auto QR", "primary"))
         if khpay_ok:    available.append(("khpay", "💠 KHPAY · Auto QR", "progress"))
         if rielpay_ok:  available.append(("rielpay", "💳 ABA PayWay · Auto QR", "primary"))
-        if khqrpay_ok:  available.append(("khqrpay", "💠 KHQRPay · Auto QR", "progress"))
+        if khqrpay_ok:  available.append(("khqrpay", "💳 ABA PayWay · Auto QR", "primary"))
         if payway_ok:   available.append(("payway", "🏦 ABA PayWay Official · KHQR", "active"))
         try:
             if manual_qr_cfg.get("enabled") and (manual_qr_cfg.get("photo_id") or manual_qr_cfg.get("photo_path")):
